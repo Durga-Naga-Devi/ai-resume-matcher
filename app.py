@@ -201,6 +201,33 @@ st.markdown(f"""
 </div>
 """, unsafe_allow_html=True)
 
+# ---------- PRIVACY POLICY PAGE (open to everyone) ----------
+if st.query_params.get("page") == "privacy":
+    st.markdown('<div class="site-title">📄 CVMatch AI</div>', unsafe_allow_html=True)
+    st.markdown("""
+## Privacy Policy
+*Last updated: 14 December 2026*
+
+**What we collect**
+- Your name and email address or mobile number when you sign up, or when you sign in with Google.
+- Passwords are never stored as plain text, only as a secure scrambled (hashed) version.
+
+**How your resume is used**
+- The resume and job description you provide are used only to create your match analysis.
+- They are sent to Google's Gemini AI service to generate the analysis and are not saved in our database.
+
+**Where data is stored**
+- Account details are stored in MongoDB Atlas.
+
+**What we don't do**
+- We do not sell or share your personal data.
+
+**Delete your account**
+- Email gembalirajitha@gmail.com and your account will be deleted.
+""")
+    st.markdown("[← Back to CVMatch AI](/)")
+    st.stop()
+
 # =========================================================
 # 5. RESUME MATCHER
 # =========================================================
