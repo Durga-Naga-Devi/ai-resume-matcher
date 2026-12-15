@@ -1,17 +1,21 @@
 # CVMatch AI — AI Resume–Job Matcher
 
+[![Tests](https://github.com/Durga-Naga-Devi/ai-resume-matcher/actions/workflows/tests.yml/badge.svg)](https://github.com/Durga-Naga-Devi/ai-resume-matcher/actions/workflows/tests.yml)
+
 **Live app:** https://cvmatch-ai.streamlit.app
 
-CVMatch AI helps students and job seekers check how well their resume fits a job, prepare for the interview, and write an honest cover letter. Upload a resume (PDF), paste a job description, and the app does the rest.
+CVMatch AI helps students and job seekers check how well their resume fits a job, improve it, prepare for the interview, write an honest cover letter and keep track of every application. Upload a resume (PDF), paste a job description, and the app does the rest.
 
 ## Features
 
 | Feature | What it does |
 | --- | --- |
 | ✨ **Match report** | AI score out of 100, matched and missing skills, strengths and specific tips, shown as a visual report. A quick keyword match is included too. |
+| 🚀 **Improve** | Rewrites the weakest resume lines for the job (before and after, using only real facts) and lists missing keywords. Also makes a 2 or 4 week learning plan with free resources for skills the job needs. |
 | 📊 **My history** | Every analysis is saved to the user's account, with a score trend chart, average and best score. Results can be deleted. |
 | 🎤 **Interview prep** | Finds real interview experiences that candidates shared online (with source links), creates questions on the user's own resume with sample answers, and runs an AI mock interview with feedback and a score. |
 | ✉️ **Cover letter** | Writes a cover letter using only facts from the resume, in a chosen tone and length. It can be edited in the app and downloaded for Word, with a short application email. |
+| 📋 **Job tracker** | Saves every job being applied to (company, role, status, dates, link, notes), with reminders before closing dates and one-click adding from a match report. |
 | 🔐 **Accounts** | Google sign-in, or email/mobile accounts with hashed passwords. Users stay signed in for 30 days. |
 
 ## Tech stack
@@ -22,6 +26,7 @@ CVMatch AI helps students and job seekers check how well their resume fits a job
 - **Database:** MongoDB Atlas (cloud, Mumbai region)
 - **Login:** Google OAuth 2.0 / OpenID Connect (Google Cloud Console), PBKDF2 password hashing
 - **Hosting:** Streamlit Community Cloud, deployed automatically from GitHub
+- **Testing:** pytest, Streamlit AppTest, mongomock, GitHub Actions
 
 ## How it works
 
@@ -32,6 +37,17 @@ flowchart LR
     A -->|users, history, sessions| M[(MongoDB Atlas)]
     A -->|match, questions, interview, cover letter| AI[Gemini API]
     A -->|real interview experiences| T[Tavily Search]
+```
+
+## Automated tests
+
+`tests/test_app.py` runs the real app with a fake database (mongomock) and a fake AI, so it needs no keys or internet. It checks sign-up and sign-in, wrong passwords, the match report and history, friendly AI error messages, HTML escaping, the job tracker (including that users only see their own jobs), the cover letter, the Improve page and the mock interview.
+
+GitHub Actions runs the tests on every push (`.github/workflows/tests.yml`). To run them on your computer:
+
+```
+python -m pip install pytest mongomock
+python -m pytest
 ```
 
 ## Security and privacy

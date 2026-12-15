@@ -4,6 +4,7 @@ import html
 import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
+from urllib.parse import quote_plus
 
 import streamlit as st
 from pypdf import PdfReader
@@ -57,6 +58,26 @@ header[data-testid="stHeader"] {background: transparent;}
 .small-note {text-align: center; color: #94A3B8; font-size: 0.85rem; margin-top: 1rem;}
 .small-note a {color: #4F46E5;}
 .st-key-cookie_js {display: none;}
+.job-card {background: #FFFFFF; border-radius: 14px; padding: 0.9rem 1.2rem; margin-top: 0.8rem;
+  box-shadow: 0 4px 16px rgba(79, 70, 229, 0.08); border-left: 6px solid #4F46E5;}
+.job-top {display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap;}
+.job-title {font-weight: 700; font-size: 1.05rem; color: #1E293B;}
+.job-company {color: #475569;}
+.job-status {color: #FFFFFF; font-size: 0.78rem; font-weight: 700; padding: 0.2rem 0.7rem; border-radius: 999px;}
+.job-meta {color: #64748B; font-size: 0.86rem; margin-top: 0.3rem;}
+.job-notes {color: #334155; font-size: 0.9rem; margin-top: 0.35rem;}
+.job-due {font-weight: 700;}
+.line-before {background: #FEF2F2; border-left: 4px solid #F87171; padding: 0.55rem 0.8rem; border-radius: 8px;
+  color: #7F1D1D; margin-bottom: 0.4rem;}
+.line-after {background: #F0FDF4; border-left: 4px solid #22C55E; padding: 0.55rem 0.8rem; border-radius: 8px;
+  color: #14532D; font-weight: 600;}
+.line-label {font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; color: #64748B; margin: 0.3rem 0 0.2rem;}
+.week-card {background: #FFFFFF; border-radius: 14px; padding: 1rem 1.2rem; margin-top: 0.8rem;
+  box-shadow: 0 4px 16px rgba(79, 70, 229, 0.08); border-top: 5px solid #4F46E5;}
+.week-title {font-weight: 800; color: #4F46E5; font-size: 0.85rem; letter-spacing: 0.05em;}
+.week-focus {font-weight: 700; font-size: 1.1rem; color: #1E293B; margin: 0.15rem 0 0.4rem;}
+.week-card ul {margin: 0.2rem 0 0.4rem 1.1rem; padding: 0;}
+.week-practice {background: #EEF2FF; border-radius: 8px; padding: 0.5rem 0.8rem; margin-top: 0.4rem; color: #3730A3;}
 
 /* ---------- After login ---------- */
 .welcome {background: linear-gradient(90deg, #4F46E5, #7C3AED, #EC4899); padding: 1.8rem 2rem;
@@ -93,7 +114,7 @@ header[data-testid="stHeader"] {background: transparent;}
 .user-chip small {color: #64748B;}
 .avatar-sm {width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
             font-weight: 800; color: #FFFFFF; background: linear-gradient(135deg, #4F46E5, #EC4899); flex-shrink: 0;}
-.st-key-logout_btn button, .st-key-view_history_btn button {background: #FFFFFF !important; color: #4F46E5 !important;
+.st-key-logout_btn button, .st-key-view_history_btn button, .st-key-add_tracker_btn button {background: #FFFFFF !important; color: #4F46E5 !important;
             border: 1px solid #C7D2FE !important; box-shadow: none !important;}
 
 /* ---------- Interview prep ---------- */
@@ -118,7 +139,7 @@ header[data-testid="stHeader"] {background: transparent;}
 .trend-col {flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%;}
 .trend-val {font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 4px;}
 .trend-bar {width: 100%; max-width: 46px; border-radius: 8px 8px 0 0;}
-[class*="st-key-del_"] button {background: #FFFFFF !important; color: #DC2626 !important;
+[class*="st-key-del_"] button, [class*="st-key-deljob_"] button {background: #FFFFFF !important; color: #DC2626 !important;
                                border: 1px solid #FCA5A5 !important; box-shadow: none !important; width: auto !important;}
 </style>
 """, unsafe_allow_html=True)
@@ -143,6 +164,7 @@ if st.query_params.get("page") == "privacy":
 **Where data is stored**
 - Account details are stored in MongoDB Atlas.
 - Your match results (job title, score, skills and summary) are saved so you can see your history. You can delete any of them from the "My history" page.
+- Jobs you add to the Job tracker (company, role, status, dates, link and notes) are saved to your account. You can delete any of them.
 - When you sign in with email or mobile, a small login cookie keeps you signed in for 30 days. Logging out removes it.
 - If you use "Find real interview experiences", the job title and company are sent to the Tavily search service.
 
@@ -285,7 +307,12 @@ WELCOME_PANEL = """
 <div class="welcome-points">✔ Instant match score<br>✔ Missing skills<br>✔ Resume improvement tips</div>
 """
 
-google_user = st.user.is_logged_in
+try:
+    google_user = st.user.is_logged_in
+    google_ready = True
+except Exception:  # Google sign-in settings ([auth] in secrets) are missing: email/mobile login still works
+    google_user = False
+    google_ready = False
 if not google_user:
     restore_login()
 email_user = "user_name" in st.session_state
@@ -342,8 +369,9 @@ if not google_user and not email_user:
                             else:
                                 st.error("An account with this email/mobile already exists.")
 
-                    st.markdown('<div class="divider">— or —</div>', unsafe_allow_html=True)
-                    st.button("Continue with Google", on_click=st.login, key="google_btn")
+                    if google_ready:
+                        st.markdown('<div class="divider">— or —</div>', unsafe_allow_html=True)
+                        st.button("Continue with Google", on_click=st.login, key="google_btn")
                     st.markdown('<div class="small-note">By signing in you agree to our '
                                 '<a href="?page=privacy" target="_self">Privacy Policy</a>.</div>',
                                 unsafe_allow_html=True)
@@ -369,14 +397,19 @@ if "cookie_to_set" in st.session_state:
 user_key = detail  # email (Google) or email/mobile (own account): used to find this user's history
 
 # Top bar: menu on the left, user + log out on the right (always visible, no sidebar needed)
-PAGES = ["✨ Analyse", "🎤 Interview prep", "📊 My history"]
+PAGES = ["✨ Analyse", "🚀 Improve", "🎤 Interview prep", "✉️ Cover letter", "📋 Job tracker", "📊 My history"]
 if "nav" not in st.session_state:
     st.session_state.nav = PAGES[0]
 
 def go_to_history():
     st.session_state.nav = "📊 My history"
 
-nav_col, user_col, logout_col = st.columns([3, 2, 1], vertical_alignment="center")
+# Streamlit forgets a box's text when a page doesn't show that box. Copying the value keeps it.
+for box_key in ("job_title", "job_text"):
+    if box_key in st.session_state:
+        st.session_state[box_key] = st.session_state[box_key]
+
+nav_col, user_col, logout_col = st.columns([6, 2, 1], vertical_alignment="center")
 with nav_col:
     page = st.segmented_control("Menu", PAGES, key="nav", label_visibility="collapsed") or PAGES[0]
 with user_col:
@@ -600,6 +633,182 @@ def show_history_page(user_key):
     show_trend(items)
     for item in items:
         show_history_item(item, user_key)
+
+# =========================================================
+# 7b. JOB TRACKER (every job the user is applying to, saved in MongoDB)
+# =========================================================
+STATUSES = ["To apply", "Applied", "Assessment", "Interview", "Offer", "Rejected"]
+STATUS_COLORS = {"To apply": "#64748B", "Applied": "#4F46E5", "Assessment": "#0891B2",
+                 "Interview": "#D97706", "Offer": "#16A34A", "Rejected": "#DC2626"}
+
+def get_applications():
+    return get_db()["applications"]
+
+def today_ist():
+    return (datetime.now(timezone.utc) + IST).date()
+
+def as_datetime(day):
+    """MongoDB stores dates as date-and-time, so a plain date becomes midnight of that day."""
+    return datetime(day.year, day.month, day.day) if day else None
+
+def split_job_title(job_title):
+    """'Python Developer – Nxtwave' -> ('Python Developer', 'Nxtwave')."""
+    job_title = (job_title or "").strip()
+    for separator in (" – ", " — ", " - ", " at ", " @ "):
+        if separator in job_title:
+            role, company = job_title.rsplit(separator, 1)
+            return role.strip(), company.strip()
+    return job_title, ""
+
+def add_application(user_key, company, role, status="To apply", applied_on=None, deadline=None, link="", notes=""):
+    now = datetime.now(timezone.utc)
+    if status != "To apply" and not applied_on:
+        applied_on = today_ist()
+    get_applications().insert_one({
+        "user": user_key, "company": company.strip(), "role": role.strip(), "status": status,
+        "applied_on": as_datetime(applied_on), "deadline": as_datetime(deadline),
+        "link": link.strip(), "notes": notes.strip(), "created_at": now, "updated_at": now,
+    })
+
+def add_to_tracker_from_analysis(user_key, job_title):
+    """Button on the Analyse page: save this job and open the tracker."""
+    role, company = split_job_title(job_title)
+    try:
+        add_application(user_key, company, role or "Untitled job")
+        st.session_state.tracker_message = f"✅ Added {role or 'this job'} to your tracker. Set its closing date below."
+    except PyMongoError:
+        st.session_state.tracker_message = "⚠️ Couldn't add the job right now. Please try again."
+    st.session_state.nav = "📋 Job tracker"
+
+def change_status(app_id, user_key, widget_key):
+    new_status = st.session_state[widget_key]
+    changes = {"status": new_status, "updated_at": datetime.now(timezone.utc)}
+    try:
+        saved = get_applications().find_one({"_id": app_id, "user": user_key})
+        if saved and new_status != "To apply" and not saved.get("applied_on"):
+            changes["applied_on"] = as_datetime(today_ist())  # first time it moves on: today is the apply date
+        get_applications().update_one({"_id": app_id, "user": user_key}, {"$set": changes})
+    except PyMongoError:
+        st.session_state.tracker_message = "⚠️ Couldn't update the status right now. Please try again."
+
+def delete_application(app_id, user_key):
+    try:
+        get_applications().delete_one({"_id": app_id, "user": user_key})
+    except PyMongoError:
+        st.session_state.tracker_message = "⚠️ Couldn't delete the job right now. Please try again."
+
+def days_left(application):
+    return (application["deadline"].date() - today_ist()).days
+
+def due_text(days):
+    if days < 0:
+        return f"closed {-days} day{'s' if days < -1 else ''} ago"
+    return {0: "closes today", 1: "closes tomorrow"}.get(days, f"closes in {days} days")
+
+def show_application(application, user_key):
+    app_id = application["_id"]
+    status = application.get("status", "To apply")
+    color = STATUS_COLORS.get(status, "#64748B")
+    dates = []
+    if application.get("applied_on"):
+        dates.append("Applied " + application["applied_on"].strftime("%d %b %Y"))
+    if application.get("deadline"):
+        days = days_left(application)
+        due = application["deadline"].strftime("%d %b %Y")
+        if status == "To apply":
+            urgent = "#DC2626" if days <= 3 else "#64748B"
+            dates.append(f'<span class="job-due" style="color: {urgent};">Closes {due} ({due_text(days)})</span>')
+        else:
+            dates.append(f"Closing date {due}")
+    link = application.get("link", "")
+    if link.startswith(("https://", "http://")):
+        dates.append(f'<a href="{html.escape(link, quote=True)}" target="_blank" rel="noopener">Job link</a>')
+    notes = f'<div class="job-notes">📝 {clean(application["notes"])}</div>' if application.get("notes") else ""
+    company = clean(application.get("company") or "Company not set")
+    st.markdown(f"""
+<div class="job-card" style="border-left-color: {color};">
+<div class="job-top">
+<div><div class="job-title">{clean(application.get("role", ""))}</div><div class="job-company">{company}</div></div>
+<span class="job-status" style="background: {color};">{status}</span>
+</div>
+<div class="job-meta">{" · ".join(dates) or "No dates yet"}</div>
+{notes}
+</div>
+""", unsafe_allow_html=True)
+    status_col, delete_col = st.columns([3, 1], vertical_alignment="bottom")
+    with status_col:
+        widget_key = f"status_{app_id}"
+        st.selectbox("Change status", STATUSES, index=STATUSES.index(status) if status in STATUSES else 0,
+                     key=widget_key, on_change=change_status, args=(app_id, user_key, widget_key))
+    with delete_col:
+        st.button("🗑 Delete", key=f"deljob_{app_id}", on_click=delete_application, args=(app_id, user_key))
+
+def show_tracker_page(user_key):
+    st.subheader("📋 Job tracker")
+    message = st.session_state.pop("tracker_message", None)
+    if message:
+        (st.success if message.startswith("✅") else st.warning)(message)
+    try:
+        applications = list(get_applications().find({"user": user_key}).limit(300))
+    except PyMongoError:
+        st.error("Couldn't load your job tracker right now. Please try again in a minute.")
+        return
+
+    if applications:
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Jobs tracked", len(applications))
+        c2.metric("Still open", sum(a.get("status") not in ("Offer", "Rejected") for a in applications))
+        c3.metric("Interviews", sum(a.get("status") == "Interview" for a in applications))
+        c4.metric("Offers", sum(a.get("status") == "Offer" for a in applications))
+
+        # Reminders for jobs not applied to yet whose closing date is near
+        reminders = [a for a in applications
+                     if a.get("status") == "To apply" and a.get("deadline") and -2 <= days_left(a) <= 3]
+        for a in sorted(reminders, key=days_left):
+            who = f"{a.get('role', '')} at {a.get('company')}" if a.get("company") else a.get("role", "")
+            st.warning(f"⏰ {who} {due_text(days_left(a))}. Apply before it's gone!")
+
+    role_guess, company_guess = split_job_title(st.session_state.get("job_title", ""))
+    with st.expander("➕ Add a job", expanded=not applications):
+        with st.form("add_job_form", clear_on_submit=True):
+            c1, c2 = st.columns(2)
+            company = c1.text_input("Company *", value=company_guess)
+            role = c2.text_input("Role *", value=role_guess)
+            c3, c4, c5 = st.columns(3)
+            status = c3.selectbox("Status", STATUSES)
+            applied_on = c4.date_input("Applied on", value=None, format="DD/MM/YYYY")
+            deadline = c5.date_input("Closing date", value=None, format="DD/MM/YYYY")
+            link = st.text_input("Job link (optional)", placeholder="https://...")
+            notes = st.text_area("Notes (optional)", height=80,
+                                 placeholder="e.g. 2-year bond, online test on 20 Dec, contact: T&P office")
+            if st.form_submit_button("💾 Save job"):
+                if not company.strip() or not role.strip():
+                    st.error("Please enter the company and the role.")
+                else:
+                    try:
+                        add_application(user_key, company, role, status, applied_on, deadline, link, notes)
+                        st.session_state.tracker_message = f"✅ Saved {role.strip()} at {company.strip()}."
+                    except PyMongoError:
+                        st.session_state.tracker_message = "⚠️ Couldn't save the job right now. Please try again."
+                    st.rerun()
+
+    if not applications:
+        st.info("Add the jobs you're applying to. You'll see every status in one place and get reminders before closing dates.")
+        return
+
+    show = st.segmented_control("Show", ["All"] + STATUSES, default="All", key="tracker_filter") or "All"
+    shown = [a for a in applications if show == "All" or a.get("status") == show]
+    # Jobs still to apply for come first, soonest closing date on top; the rest by latest change
+    waiting = sorted([a for a in shown if a.get("status") == "To apply" and a.get("deadline")], key=days_left)
+    others = sorted([a for a in shown if a not in waiting], key=lambda a: a.get("updated_at") or a.get("created_at"), reverse=True)
+    if not shown:
+        st.caption(f"No jobs with the status “{show}”.")
+    for application in waiting + others:
+        show_application(application, user_key)
+
+if page == "📋 Job tracker":
+    show_tracker_page(user_key)
+    st.stop()
 
 if page == "📊 My history":
     show_history_page(user_key)
@@ -959,7 +1168,300 @@ def show_interview_page(resume_text, job_text, job_title):
                            file_name="CVMatch_Interview_Prep.txt", mime="text/plain")
 
 # =========================================================
-# 9. MAIN APP: resume + job inputs (shared by Analyse and Interview prep)
+# 8b. COVER LETTER
+#     Written only from facts in the resume, editable, downloadable for Word
+# =========================================================
+TONES = {
+    "Professional": "formal, polite and confident",
+    "Enthusiastic": "warm and energetic, but still professional",
+    "Concise": "short, direct and to the point",
+}
+LENGTHS = {
+    "Standard (~250 words)": "220 to 280 words in 4 short paragraphs",
+    "Short (~150 words)": "120 to 160 words in 3 short paragraphs",
+}
+
+def write_cover_letter(resume_text, job_text, job_title, candidate_name, tone, length, manager, extra):
+    greeting = f"Dear {manager}," if manager else "Dear Hiring Manager,"
+    extra_rule = f"\n- The candidate also wants to mention this: {extra}" if extra else ""
+    prompt = f"""
+You are an experienced career coach in India. Write a cover letter from {candidate_name} for this job:
+"{job_title or 'the role in the job description'}".
+
+Rules:
+- Use ONLY facts written in the RESUME (projects, skills, education, certifications). Never invent experience, employers, numbers, grades or skills.
+- Pick the 2 or 3 resume facts that best match what the JOB DESCRIPTION asks for, and show clearly how each one matches. Name projects exactly as the resume does.
+- If the job needs something the resume doesn't show, don't claim it. You may say the candidate is keen to learn it.
+- Tone: {TONES[tone]}. Length of the letter body: {LENGTHS[length]}.
+- Plain, natural English. Don't start with "I am writing to express my interest". Avoid clichés like "passionate", "esteemed organization" and "hardworking individual".
+- Start with "{greeting}" and end with "Regards," then the candidate's name, then their email and phone number if the resume has them.{extra_rule}
+
+Reply ONLY with JSON in exactly this format:
+{{
+  "letter": "<the full cover letter, with a blank line between paragraphs>",
+  "email_subject": "<a short subject line for applying by email>",
+  "email_body": "<a 3-4 sentence email to send with the resume attached, signed with the candidate's name>",
+  "facts_used": ["<each fact from the resume that the letter relies on>"]
+}}
+
+RESUME:
+{resume_text}
+
+JOB DESCRIPTION:
+{job_text}
+"""
+    return extract_json(ask_ai(prompt, json_mode=True, temperature=0.6), dict)
+
+def to_rtf(text):
+    """Make a simple file that Word and Google Docs can open (.rtf), without any extra library."""
+    parts = []
+    utf16 = text.replace("\r\n", "\n").encode("utf-16-le")
+    for i in range(0, len(utf16), 2):
+        code = int.from_bytes(utf16[i:i + 2], "little")
+        char = chr(code) if code < 0xD800 or code > 0xDFFF else ""
+        if char in ("\\", "{", "}") and char:
+            parts.append("\\" + char)
+        elif char == "\n":
+            parts.append("\\par\n")
+        elif 32 <= code < 128:
+            parts.append(char)
+        elif code >= 128:
+            parts.append(f"\\u{code - 65536 if code > 32767 else code}?")  # RTF stores letters as signed numbers
+    return "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}}\\f0\\fs22\\sa120\n" + "".join(parts) + "\n}"
+
+def show_cover_letter_page(resume_text, job_text, job_title, candidate_name):
+    st.subheader("✉️ Cover letter")
+    if not resume_text or not job_text:
+        st.info("Upload your resume and paste a job description above, and your cover letter will appear here.")
+        return
+
+    # Clear the old letter when the resume or job changes
+    letter_id = hashlib.md5(f"{job_title}|{job_text}|{resume_text}".encode()).hexdigest()
+    if st.session_state.get("letter_for") != letter_id:
+        st.session_state.letter_for = letter_id
+        st.session_state.cover = None
+
+    left, right = st.columns(2)
+    with left:
+        tone = st.segmented_control("Tone", list(TONES), default="Professional", key="cover_tone") or "Professional"
+        manager = st.text_input("Hiring manager's name (optional)", placeholder="e.g. Ms. Priya Sharma", key="cover_manager")
+    with right:
+        length = st.radio("Length", list(LENGTHS), horizontal=True, key="cover_length")
+        extra = st.text_input("Anything else to mention? (optional)",
+                              placeholder="e.g. Available to join from June 2027, happy to relocate", key="cover_extra")
+
+    label = "🔄 Write a new version" if st.session_state.get("cover") else "✍️ Write my cover letter"
+    if st.button(label, key="write_cover"):
+        with st.spinner("Writing your cover letter (about 10 seconds)..."):
+            cover = write_cover_letter(resume_text, job_text, job_title, candidate_name,
+                                       tone, length, manager.strip(), extra.strip())
+        if cover and cover.get("letter"):
+            st.session_state.cover = cover
+            st.session_state.cover_text = cover["letter"]  # put the new letter in the edit box
+            st.rerun()  # redraw the page so the button changes to "Write a new version"
+        else:
+            show_ai_error("Couldn't write the letter right now.")
+
+    cover = st.session_state.get("cover")
+    if not cover:
+        st.caption("The letter uses only what's in your resume, so it's honest and ready to edit.")
+        return
+
+    st.caption("✏️ Edit anything below. The downloads use your edited version.")
+    letter = st.text_area("Your cover letter", key="cover_text", height=430)
+    file_name = (re.sub(r"[^A-Za-z0-9]+", "_", candidate_name).strip("_") or "My") + "_Cover_Letter"
+    word_col, text_col = st.columns(2)
+    with word_col:
+        st.download_button("⬇ Download for Word (.rtf)", to_rtf(letter), file_name=f"{file_name}.rtf",
+                           mime="application/rtf", key="download_cover_rtf")
+    with text_col:
+        st.download_button("⬇ Download as text (.txt)", letter, file_name=f"{file_name}.txt",
+                           mime="text/plain", key="download_cover_txt")
+    st.caption("Tip: open the .rtf file in Word or Google Docs, then save it as PDF before sending.")
+
+    if cover.get("facts_used"):
+        st.markdown(f'<div class="report-card"><h4>🔎 Check these facts are true before you send it</h4>'
+                    f'{make_points(cover["facts_used"], "point-tip")}</div>', unsafe_allow_html=True)
+    if cover.get("email_subject") or cover.get("email_body"):
+        with st.expander("📧 Short email to send with your resume"):
+            st.caption("Subject")
+            st.code(str(cover.get("email_subject", "")), language=None, wrap_lines=True)
+            st.caption("Email")
+            st.code(str(cover.get("email_body", "")), language=None, wrap_lines=True)
+
+# =========================================================
+# 8c. IMPROVE: better resume lines + a learning plan for missing skills
+# =========================================================
+def improve_bullets(resume_text, job_text):
+    prompt = f"""
+You are an expert resume writer for Indian freshers. Improve this candidate's resume for the JOB DESCRIPTION.
+
+1. Find up to 6 lines in the RESUME (project, experience or objective lines) that would gain the most from rewriting
+   for this job. Copy each one exactly as it appears in the resume.
+2. Rewrite each line:
+   - Start with a strong action verb (Built, Designed, Deployed, Automated...).
+   - Keep it to one line (under 30 words) and say what was built, with which tools, and the result.
+   - Use keywords from the JOB DESCRIPTION only when the resume shows the candidate really has that skill.
+   - Never invent facts, numbers, tools or results. If a number would help but the resume doesn't give one,
+     put a placeholder in square brackets for the candidate to fill, like [number of users].
+3. List up to 6 important keywords from the JOB DESCRIPTION that the resume doesn't mention at all.
+
+Reply ONLY with JSON in exactly this format:
+{{
+  "lines": [{{"before": "<line exactly as in the resume>", "after": "<improved line>", "why": "<what changed, one short sentence>"}}],
+  "missing_keywords": ["<keyword>"]
+}}
+
+RESUME:
+{resume_text}
+
+JOB DESCRIPTION:
+{job_text}
+"""
+    return extract_json(ask_ai(prompt, json_mode=True, temperature=0.4), dict)
+
+def make_learning_plan(resume_text, job_text, weeks, hours):
+    prompt = f"""
+You are a friendly mentor for Indian engineering students. Compare the RESUME with the JOB DESCRIPTION,
+pick the 2 to 4 most important skills the job needs that the resume doesn't show yet, and make a {weeks}-week
+learning plan for someone who can study {hours} hour(s) a day.
+
+Rules:
+- Each week has one clear focus, 3 to 5 small tasks, and one hands-on practice task that ends in something
+  the candidate can show (a small app, a GitHub repo, a deployed demo).
+- Resources must be FREE and well known (official documentation, freeCodeCamp, Microsoft Learn, Google Cloud Skills Boost,
+  AWS Skill Builder, Kaggle Learn, W3Schools, GeeksforGeeks, YouTube channels). Give only the resource's name, never a URL.
+- Build on what the candidate already knows from the resume.
+- End with one final mini project that uses all the new skills and fits on the resume.
+
+Reply ONLY with JSON in exactly this format:
+{{
+  "skills": [{{"skill": "<skill>", "why": "<why this job needs it, one sentence>"}}],
+  "weeks": [{{"week": 1, "focus": "<topic>", "tasks": ["<task>"], "practice": "<hands-on task>", "resources": ["<free resource name>"]}}],
+  "final_project": "<one mini project idea, 2 sentences>"
+}}
+
+RESUME:
+{resume_text}
+
+JOB DESCRIPTION:
+{job_text}
+"""
+    return extract_json(ask_ai(prompt, json_mode=True, temperature=0.4), dict)
+
+def show_improved_lines(result):
+    lines = [x for x in result.get("lines", []) if x.get("before") and x.get("after")]
+    if not lines:
+        st.success("Your resume lines already look strong for this job. Nothing important to rewrite!")
+    for number, line in enumerate(lines, 1):
+        st.markdown(f"""
+<div class="report-card">
+<h4>Line {number}</h4>
+<div class="line-label">BEFORE</div><div class="line-before">{clean(line["before"])}</div>
+<div class="line-label">AFTER</div><div class="line-after">{clean(line["after"])}</div>
+<div class="q-why">💡 {clean(line.get("why", ""))}</div>
+</div>
+""", unsafe_allow_html=True)
+        with st.expander(f"Copy line {number}"):
+            st.code(str(line["after"]), language=None, wrap_lines=True)
+    if result.get("missing_keywords"):
+        st.markdown(f'<div class="report-card"><h4>🔑 Job keywords missing from your resume</h4>'
+                    f'{make_chips(result["missing_keywords"], "chip-miss")}'
+                    f'<div class="q-why" style="margin-top: 0.5rem;">Add a keyword only if you really have that skill. '
+                    f'If not, the 📚 Learning plan tab can help you learn it.</div></div>', unsafe_allow_html=True)
+    if lines:
+        text = "\n\n".join(f"BEFORE: {x['before']}\nAFTER:  {x['after']}" for x in lines)
+        st.download_button("⬇ Download all improved lines", text, file_name="Improved_Resume_Lines.txt",
+                           mime="text/plain", key="download_lines")
+    st.caption("Words in [square brackets] are for you to fill in with your real numbers, or delete.")
+
+def search_link(text):
+    return "https://www.youtube.com/results?search_query=" + quote_plus(text)
+
+def show_learning_plan(plan):
+    skills = plan.get("skills", [])
+    if skills:
+        items = "".join(f'<div class="point-tip"><b>{clean(x.get("skill", ""))}</b>: {clean(x.get("why", ""))}</div>' for x in skills)
+        st.markdown(f'<div class="report-card"><h4>🎯 Skills to learn for this job</h4>{items}</div>', unsafe_allow_html=True)
+    for week in plan.get("weeks", []):
+        tasks = "".join(f"<li>{clean(task)}</li>" for task in week.get("tasks", []))
+        resources = " · ".join(
+            f'<a href="{html.escape(search_link(name), quote=True)}" target="_blank" rel="noopener">{clean(name)}</a>'
+            for name in week.get("resources", []) if name)
+        st.markdown(f"""
+<div class="week-card">
+<div class="week-title">WEEK {clean(week.get("week", ""))}</div>
+<div class="week-focus">{clean(week.get("focus", ""))}</div>
+<ul>{tasks}</ul>
+<div class="week-practice">🛠️ <b>Practice:</b> {clean(week.get("practice", ""))}</div>
+{f'<div class="q-why" style="margin-top: 0.5rem;">📺 Free resources: {resources}</div>' if resources else ''}
+</div>
+""", unsafe_allow_html=True)
+    if plan.get("final_project"):
+        st.markdown(f'<div class="report-card"><h4>🏁 Final mini project (add it to your resume!)</h4>'
+                    f'<div class="point-good">{clean(plan["final_project"])}</div></div>', unsafe_allow_html=True)
+    st.caption("Resource links open a YouTube search for that course, so you always land on current videos.")
+    lines = ["CVMatch AI - Learning plan", ""]
+    lines += [f"Skill: {x.get('skill', '')} - {x.get('why', '')}" for x in skills] + [""]
+    for week in plan.get("weeks", []):
+        lines.append(f"WEEK {week.get('week', '')}: {week.get('focus', '')}")
+        lines += [f"  [ ] {task}" for task in week.get("tasks", [])]
+        lines.append(f"  Practice: {week.get('practice', '')}")
+        lines.append(f"  Free resources: {', '.join(week.get('resources', []))}")
+        lines.append("")
+    lines.append(f"Final project: {plan.get('final_project', '')}")
+    st.download_button("⬇ Download my learning plan", "\n".join(lines), file_name="Learning_Plan.txt",
+                       mime="text/plain", key="download_plan")
+
+def show_improve_page(resume_text, job_text):
+    st.subheader("🚀 Improve")
+    if not resume_text or not job_text:
+        st.info("Upload your resume and paste a job description above. Then you can improve your resume lines "
+                "and get a learning plan for the skills this job needs.")
+        return
+
+    # Clear old results when the resume or job changes
+    improve_id = hashlib.md5(f"{job_text}|{resume_text}".encode()).hexdigest()
+    if st.session_state.get("improve_for") != improve_id:
+        st.session_state.improve_for = improve_id
+        st.session_state.improved_lines = None
+        st.session_state.learning_plan = None
+
+    lines_tab, plan_tab = st.tabs(["✍️ Improve my resume lines", "📚 Learning plan"])
+
+    with lines_tab:
+        st.caption("Rewrites your weakest resume lines for this job, using only facts already in your resume.")
+        if st.button("✍️ Improve my lines", key="improve_lines_btn"):
+            with st.spinner("Reading your resume and rewriting lines..."):
+                result = improve_bullets(resume_text, job_text)
+            if result:
+                st.session_state.improved_lines = result
+            else:
+                show_ai_error("Couldn't improve your lines right now.")
+        if st.session_state.get("improved_lines"):
+            show_improved_lines(st.session_state.improved_lines)
+
+    with plan_tab:
+        st.caption("A step-by-step plan, with free resources, for the skills this job wants that your resume doesn't show yet.")
+        weeks_col, hours_col = st.columns(2)
+        with weeks_col:
+            weeks = st.segmented_control("Plan length", [2, 4], default=2, key="plan_weeks",
+                                         format_func=lambda n: f"{n} weeks") or 2
+        with hours_col:
+            hours = st.segmented_control("Time per day", [1, 2, 3], default=1, key="plan_hours",
+                                         format_func=lambda n: f"{n} hour{'s' if n > 1 else ''}") or 1
+        if st.button("📚 Make my learning plan", key="make_plan_btn"):
+            with st.spinner("Planning your next few weeks..."):
+                plan = make_learning_plan(resume_text, job_text, weeks, hours)
+            if plan and plan.get("weeks"):
+                st.session_state.learning_plan = plan
+            else:
+                show_ai_error("Couldn't make the plan right now.")
+        if st.session_state.get("learning_plan"):
+            show_learning_plan(st.session_state.learning_plan)
+
+# =========================================================
+# 9. MAIN APP: resume + job inputs (shared by every page except My history)
 # =========================================================
 ALL_SKILLS = ["python", "sql", "mysql", "mongodb", "react", "node", "express",
               "html", "css", "javascript", "typescript", "git", "docker", "aws",
@@ -977,7 +1479,18 @@ col1, col2 = st.columns(2)
 with col1:
     st.subheader("📤 Your resume")
     resume_file = st.file_uploader("Upload your resume (PDF)", type="pdf", key="resume_file")
-    resume_text = read_pdf(resume_file) if resume_file else ""
+    if resume_file:
+        resume_text = read_pdf(resume_file)
+        st.session_state.saved_resume = {"name": resume_file.name, "text": resume_text}
+    else:
+        # The upload box empties when you visit My history or Job tracker, so reuse the last resume
+        saved = st.session_state.get("saved_resume")
+        resume_text = saved["text"] if saved else ""
+        if saved:
+            st.caption(f"📎 Using your resume from before: {saved['name']}. Upload a file to change it.")
+            if st.button("✖ Remove this resume", key="forget_resume"):
+                st.session_state.pop("saved_resume", None)
+                st.rerun()
     if resume_text:
         st.success(f"Resume loaded: {len(resume_text.split())} words")
 
@@ -988,6 +1501,14 @@ with col2:
 
 if page == "🎤 Interview prep":
     show_interview_page(resume_text, job_text, job_title)
+    st.stop()
+
+if page == "✉️ Cover letter":
+    show_cover_letter_page(resume_text, job_text, job_title, full_name)
+    st.stop()
+
+if page == "🚀 Improve":
+    show_improve_page(resume_text, job_text)
     st.stop()
 
 # ---------- Analyse page ----------
@@ -1020,7 +1541,12 @@ if st.button("✨ Analyse match"):
                 try:
                     save_analysis(user_key, job_title, report)
                     st.caption("✅ Saved to your history")
-                    st.button("📊 View my history", on_click=go_to_history, key="view_history_btn")
+                    history_col, tracker_col, _ = st.columns([1, 1, 2])
+                    with history_col:
+                        st.button("📊 View my history", on_click=go_to_history, key="view_history_btn")
+                    with tracker_col:
+                        st.button("📋 Add to job tracker", on_click=add_to_tracker_from_analysis,
+                                  args=(user_key, job_title), key="add_tracker_btn")
                 except PyMongoError:
                     st.caption("⚠️ This result couldn't be saved to your history.")
             else:
