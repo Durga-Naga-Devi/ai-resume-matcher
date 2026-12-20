@@ -21,130 +21,171 @@ st.set_page_config(page_title="CVMatch AI", page_icon="📄", layout="wide")
 # =========================================================
 st.markdown("""
 <style>
+/* Design idea: a resume on the recruiter's desk. Deep "ink" indigo, ruled paper,
+   and a yellow highlighter that marks what matters: matched skills, the open tab, keyboard focus. */
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;600;700&display=swap');
+
+:root {
+  --ink: #1F1B4D; --indigo: #4F46E5; --indigo-soft: #EEF0FF; --marker: #FACC15; --marker-soft: #FEF08A;
+  --paper: #F6F7FB; --line: #E4E6F0; --muted: #5B6178; --coral: #E11D48; --mint: #047857;
+}
 [data-testid="stToolbar"] {display: none;}
 header[data-testid="stHeader"] {background: transparent;}
-.stApp {background: #F4F6FB;}
+.stApp {background: var(--paper); color: var(--ink);}
+.stApp, .stApp p, .stApp li, .stApp label, .stApp input, .stApp textarea, .stApp button, .stApp td {
+  font-family: 'Figtree', system-ui, sans-serif;}
+.stApp h1, .stApp h2, .stApp h3, .stApp h4, .site-title, .welcome-title, .gauge-score, .history-score,
+.q-text, .week-focus, .job-title, .history-title, [data-testid="stMetricValue"] {
+  font-family: 'Bricolage Grotesque', 'Figtree', sans-serif; letter-spacing: -0.015em; color: var(--ink);}
+*:focus-visible {outline: 3px solid var(--marker) !important; outline-offset: 2px;}
+@media (prefers-reduced-motion: reduce) {* {transition: none !important;}}
+
+/* ---------- Ruled paper: the one bold surface (login panel + welcome banner) ---------- */
+.st-key-welcome_side, .welcome {
+  background:
+    linear-gradient(90deg, transparent 2.1rem, rgba(251, 113, 133, 0.55) 2.1rem,
+                    rgba(251, 113, 133, 0.55) calc(2.1rem + 2px), transparent calc(2.1rem + 2px)),
+    repeating-linear-gradient(180deg, transparent 0 29px, rgba(255, 255, 255, 0.07) 29px 30px),
+    linear-gradient(140deg, #1F1B4D 0%, #2E2A78 55%, #4338CA 100%);
+}
+.welcome-title, .welcome h2 {
+  display: inline; color: #FFFFFF !important; padding: 0 0.15em;
+  background: linear-gradient(transparent 74%, var(--marker) 74%, var(--marker) 90%, transparent 90%);
+}
 
 /* ---------- Login page ---------- */
-.site-title {text-align: center; font-size: 2.4rem; font-weight: 800; color: #1E293B; margin: 0.5rem 0 0.2rem;}
-.site-sub {text-align: center; color: #64748B; font-size: 1.05rem; margin-bottom: 1.8rem;}
-
-.st-key-auth_card {background: #FFFFFF; border-radius: 20px; padding: 0.6rem;
-                   box-shadow: 0 25px 60px rgba(15, 23, 42, 0.12);}
+.site-title {text-align: center; font-size: 2.6rem; font-weight: 800; margin: 0.5rem 0 0.1rem;}
+.site-sub {text-align: center; color: var(--muted); font-size: 1.05rem; margin-bottom: 1.8rem;}
+.st-key-auth_card {background: #FFFFFF; border-radius: 22px; padding: 0.6rem; border: 1px solid var(--line);
+                   box-shadow: 0 30px 70px rgba(31, 27, 77, 0.12);}
 .st-key-form_side {padding: 1.5rem 1.8rem;}
-.st-key-welcome_side {min-height: 520px; border-radius: 16px; padding: 2rem;
-                      display: flex; flex-direction: column; justify-content: center; text-align: center;
-                      background: linear-gradient(135deg, #4F46E5 0%, #7C3AED 55%, #EC4899 100%);}
-.welcome-title {color: #FFFFFF; font-size: 2.2rem; font-weight: 800;}
-.welcome-text {color: #F5F3FF; font-size: 1.05rem; margin-top: 0.8rem; line-height: 1.6;}
-.welcome-points {color: #FFFFFF; font-weight: 600; margin-top: 1.5rem; line-height: 2;}
+.st-key-welcome_side {min-height: 520px; border-radius: 16px; padding: 2rem 2rem 2rem 3.4rem;
+                      display: flex; flex-direction: column; justify-content: center;}
+.welcome-title {font-size: 2.3rem; font-weight: 800;}
+.welcome-text {color: #E0E7FF; font-size: 1.05rem; margin-top: 1.1rem; line-height: 1.6; max-width: 34ch;}
+.welcome-points {color: #FFFFFF; font-weight: 600; margin-top: 1.4rem; line-height: 2.1;}
 
+/* ---------- Inputs ---------- */
 [data-testid="stForm"] {border: none; padding: 0;}
-[data-testid="stWidgetLabel"] p {font-size: 0.75rem; font-weight: 800; letter-spacing: 0.08em; color: #1E293B;}
-[data-baseweb="input"] {border-radius: 999px !important; background: #F1F5F9 !important; border-color: transparent !important;}
-[data-baseweb="input"] input {background: transparent !important;}
-.stTabs [data-baseweb="tab"] p {font-size: 1.1rem; font-weight: 700;}
+[data-testid="stWidgetLabel"] p {font-size: 0.9rem; font-weight: 700; color: var(--ink);}
+[data-baseweb="input"], [data-baseweb="textarea"] {border-radius: 12px !important; background: #FFFFFF !important;
+                       border: 1px solid var(--line) !important;}
+[data-baseweb="input"] input, [data-baseweb="textarea"] textarea {background: transparent !important;}
+[data-testid="stFileUploaderDropzone"] {background: var(--indigo-soft); border: 2px dashed #A5B4FC; border-radius: 14px;}
 
+/* ---------- Buttons: a solid key that presses down ---------- */
 .stButton button, [data-testid="stFormSubmitButton"] button {
-    width: 100%; border: none; border-radius: 999px; padding: 0.7rem 1rem;
-    font-weight: 700; color: #FFFFFF;
-    background: linear-gradient(90deg, #4F46E5, #EC4899);
-    box-shadow: 0 8px 20px rgba(79, 70, 229, 0.25);
+  width: 100%; border: none; border-radius: 12px; padding: 0.7rem 1.1rem; font-weight: 700; color: #FFFFFF;
+  background: var(--indigo); box-shadow: 0 3px 0 #312E81; transition: transform 0.08s, box-shadow 0.08s, background 0.15s;
 }
-.stButton button:hover, [data-testid="stFormSubmitButton"] button:hover {color: #FFFFFF; filter: brightness(1.07);}
-.st-key-google_btn button {background: #FFFFFF !important; color: #1E293B !important;
+.stButton button:hover, [data-testid="stFormSubmitButton"] button:hover {color: #FFFFFF; background: #4338CA;}
+.stButton button:active, [data-testid="stFormSubmitButton"] button:active {transform: translateY(2px); box-shadow: 0 1px 0 #312E81;}
+.st-key-google_btn button {background: #FFFFFF !important; color: var(--ink) !important;
                            border: 1px solid #CBD5E1 !important; box-shadow: none !important;}
-.divider {text-align: center; color: #94A3B8; font-size: 0.85rem; margin: 0.8rem 0;}
-.st-key-forget_resume button {background: #FFFFFF !important; color: #64748B !important; box-shadow: none !important;
+.st-key-demo_btn button {background: var(--marker-soft) !important; color: var(--ink) !important; font-weight: 700 !important;
+                         border: 1px solid var(--marker) !important; box-shadow: 0 3px 0 #CA8A04 !important; margin-top: 0.6rem;}
+.st-key-forget_resume button {background: #FFFFFF !important; color: var(--muted) !important; box-shadow: none !important;
                               border: 1px solid #CBD5E1 !important; padding: 0.2rem 0.9rem !important; font-size: 0.85rem !important;}
-.st-key-demo_btn button {background: #EEF2FF !important; color: #4F46E5 !important; font-weight: 700 !important;
-                         border: 1px dashed #A5B4FC !important; box-shadow: none !important; margin-top: 0.6rem;}
+.st-key-logout_btn button {white-space: nowrap;}
+.st-key-logout_btn button, .st-key-view_history_btn button, .st-key-add_tracker_btn button {
+  background: #FFFFFF !important; color: var(--indigo) !important; border: 1px solid #C7D2FE !important; box-shadow: none !important;}
+.divider {text-align: center; color: #94A3B8; font-size: 0.85rem; margin: 0.8rem 0;}
 .small-note {text-align: center; color: #94A3B8; font-size: 0.85rem; margin-top: 1rem;}
-.small-note a {color: #4F46E5;}
+.small-note a {color: var(--indigo);}
 .st-key-cookie_js {display: none;}
-.job-card {background: #FFFFFF; border-radius: 14px; padding: 0.9rem 1.2rem; margin-top: 0.8rem;
-  box-shadow: 0 4px 16px rgba(79, 70, 229, 0.08); border-left: 6px solid #4F46E5;}
-.job-top {display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap;}
-.job-title {font-weight: 700; font-size: 1.05rem; color: #1E293B;}
-.job-company {color: #475569;}
-.job-status {color: #FFFFFF; font-size: 0.78rem; font-weight: 700; padding: 0.2rem 0.7rem; border-radius: 999px;}
-.job-meta {color: #64748B; font-size: 0.86rem; margin-top: 0.3rem;}
-.job-notes {color: #334155; font-size: 0.9rem; margin-top: 0.35rem;}
-.job-due {font-weight: 700;}
-.line-before {background: #FEF2F2; border-left: 4px solid #F87171; padding: 0.55rem 0.8rem; border-radius: 8px;
-  color: #7F1D1D; margin-bottom: 0.4rem;}
-.line-after {background: #F0FDF4; border-left: 4px solid #22C55E; padding: 0.55rem 0.8rem; border-radius: 8px;
-  color: #14532D; font-weight: 600;}
-.line-label {font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; color: #64748B; margin: 0.3rem 0 0.2rem;}
-.week-card {background: #FFFFFF; border-radius: 14px; padding: 1rem 1.2rem; margin-top: 0.8rem;
-  box-shadow: 0 4px 16px rgba(79, 70, 229, 0.08); border-top: 5px solid #4F46E5;}
-.week-title {font-weight: 800; color: #4F46E5; font-size: 0.85rem; letter-spacing: 0.05em;}
-.week-focus {font-weight: 700; font-size: 1.1rem; color: #1E293B; margin: 0.15rem 0 0.4rem;}
-.week-card ul {margin: 0.2rem 0 0.4rem 1.1rem; padding: 0;}
-.week-practice {background: #EEF2FF; border-radius: 8px; padding: 0.5rem 0.8rem; margin-top: 0.4rem; color: #3730A3;}
 
-/* ---------- After login ---------- */
-.welcome {background: linear-gradient(90deg, #4F46E5, #7C3AED, #EC4899); padding: 1.8rem 2rem;
-          border-radius: 20px; margin-bottom: 1.5rem; box-shadow: 0 12px 30px rgba(79, 70, 229, 0.25);}
-.welcome h2 {color: #FFFFFF; margin: 0;}
-.welcome p {color: #F5F3FF; margin: 0.4rem 0 0 0;}
-.avatar {width: 60px; height: 60px; border-radius: 50%; display: flex; align-items: center;
-         justify-content: center; font-size: 1.6rem; font-weight: 800; color: #FFFFFF;
-         background: linear-gradient(135deg, #4F46E5, #EC4899); margin-bottom: 0.6rem;}
+/* ---------- Menu and tabs ---------- */
+[data-testid="stButtonGroup"] button {border-radius: 999px !important; border: 1px solid var(--line) !important;
+                                      background: #FFFFFF !important; margin: 0 0.25rem 0.35rem 0 !important; box-shadow: none !important;}
+[data-testid="stButtonGroup"] button[kind$="Active"], [data-testid="stButtonGroup"] button[aria-checked="true"] {
+  background: var(--ink) !important; border-color: var(--ink) !important;}
+[data-testid="stButtonGroup"] button[kind$="Active"] p, [data-testid="stButtonGroup"] button[aria-checked="true"] p {color: #FFFFFF !important;}
+.stTabs [data-baseweb="tab"] p {font-size: 1.05rem; font-weight: 700;}
+.stTabs [aria-selected="true"] p {color: var(--ink) !important;}
+.stTabs [data-baseweb="tab-highlight"] {background-color: var(--marker) !important; height: 4px !important; border-radius: 4px;}
+
+/* ---------- Welcome banner and top bar ---------- */
+.welcome {padding: 1.9rem 2rem 1.9rem 3.4rem; border-radius: 18px; margin-bottom: 1.5rem;}
+.welcome h2 {margin: 0; font-size: 2.1rem; font-weight: 800;}
+.welcome p {color: #E0E7FF; margin: 0.9rem 0 0 0;}
+.avatar, .avatar-sm {border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800;
+                     color: var(--marker); background: var(--ink); flex-shrink: 0;}
+.avatar {width: 60px; height: 60px; font-size: 1.6rem; margin-bottom: 0.6rem;}
+.avatar-sm {width: 38px; height: 38px; box-shadow: 0 0 0 3px var(--marker-soft);}
+.user-chip {display: flex; align-items: center; gap: 0.6rem; justify-content: flex-end; font-size: 0.9rem; line-height: 1.25;}
+.user-chip small {color: var(--muted);}
+
+/* ---------- Cards ---------- */
+.report-card, .history-card, .job-card, .week-card {background: #FFFFFF; border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(31, 27, 77, 0.04), 0 10px 24px rgba(31, 27, 77, 0.05);}
+.report-card {border-radius: 16px; padding: 1.2rem 1.4rem; margin-bottom: 1rem;}
+.report-card h4 {margin: 0 0 0.7rem 0; font-size: 1.1rem;}
+[data-testid="stMetric"] {background: #FFFFFF; border: 1px solid var(--line); border-radius: 14px; padding: 0.8rem 1rem;}
+[data-testid="stMetricValue"] {font-weight: 800;}
+[data-testid="stExpander"] details {background: #FFFFFF; border: 1px solid var(--line) !important; border-radius: 12px;}
+[data-testid="stChatMessage"] {background: #FFFFFF; border: 1px solid var(--line); border-radius: 14px;}
 
 /* ---------- AI report ---------- */
-.report-card {background: #FFFFFF; border-radius: 16px; padding: 1.2rem 1.4rem;
-              box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08); margin-bottom: 1rem;}
-.report-card h4 {margin: 0 0 0.7rem 0; color: #1E293B;}
-.gauge {width: 170px; height: 170px; border-radius: 50%; margin: 0 auto;
-        display: flex; align-items: center; justify-content: center;}
-.gauge-inner {width: 130px; height: 130px; border-radius: 50%; background: #FFFFFF;
+.gauge {width: 176px; height: 176px; border-radius: 50%; margin: 0 auto; display: flex; align-items: center; justify-content: center;}
+.gauge-inner {width: 134px; height: 134px; border-radius: 50%; background: #FFFFFF; box-shadow: inset 0 0 0 1px var(--line);
               display: flex; flex-direction: column; align-items: center; justify-content: center;}
-.gauge-score {font-size: 2.4rem; font-weight: 800; color: #1E293B; line-height: 1;}
-.gauge-label {font-size: 0.85rem; color: #64748B; margin-top: 0.3rem;}
+.gauge-score {font-size: 2.7rem; font-weight: 800; line-height: 1;}
+.gauge-label {font-size: 0.85rem; color: var(--muted); margin-top: 0.3rem;}
 .verdict {text-align: center; font-weight: 700; margin-top: 0.8rem; font-size: 1.1rem;}
-.chip {display: inline-block; padding: 0.35rem 0.8rem; border-radius: 999px; margin: 0.2rem;
-       font-size: 0.85rem; font-weight: 600;}
-.chip-have {background: #DCFCE7; color: #166534;}
-.chip-miss {background: #FEE2E2; color: #991B1B;}
-.point-tip {padding: 0.6rem 0.8rem; border-left: 4px solid #7C3AED; background: #F5F3FF;
-            border-radius: 8px; margin-bottom: 0.5rem; color: #1E293B;}
-.point-good {padding: 0.6rem 0.8rem; border-left: 4px solid #16A34A; background: #F0FDF4;
-             border-radius: 8px; margin-bottom: 0.5rem; color: #1E293B;}
-
-/* ---------- Top bar ---------- */
-.user-chip {display: flex; align-items: center; gap: 0.6rem; justify-content: flex-end;
-            color: #1E293B; font-size: 0.9rem; line-height: 1.25;}
-.user-chip small {color: #64748B;}
-.avatar-sm {width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-            font-weight: 800; color: #FFFFFF; background: linear-gradient(135deg, #4F46E5, #EC4899); flex-shrink: 0;}
-.st-key-logout_btn button, .st-key-view_history_btn button, .st-key-add_tracker_btn button {background: #FFFFFF !important; color: #4F46E5 !important;
-            border: 1px solid #C7D2FE !important; box-shadow: none !important;}
+.chip {display: inline-block; padding: 0.3rem 0.7rem; margin: 0.2rem; font-size: 0.88rem; font-weight: 600;}
+.chip-have {color: var(--ink); border-radius: 3px;
+            background: linear-gradient(100deg, transparent 2%, var(--marker-soft) 4%, var(--marker) 96%, transparent 98%);}
+.chip-miss {color: var(--coral); background: #FFFFFF; border: 1px dashed #FB7185; border-radius: 999px;}
+.point-tip {padding: 0.6rem 0.8rem; border-left: 4px solid var(--indigo); background: var(--indigo-soft);
+            border-radius: 8px; margin-bottom: 0.5rem; color: var(--ink);}
+.point-good {padding: 0.6rem 0.8rem; border-left: 4px solid #10B981; background: #ECFDF5;
+             border-radius: 8px; margin-bottom: 0.5rem; color: var(--ink);}
 
 /* ---------- Interview prep ---------- */
 .q-badge {display: inline-block; color: #FFFFFF; font-size: 0.75rem; font-weight: 700;
           padding: 0.2rem 0.7rem; border-radius: 999px; margin-bottom: 0.5rem;}
-.q-text {font-weight: 700; color: #1E293B; font-size: 1.05rem; margin-bottom: 0.3rem;}
-.q-why {color: #64748B; font-size: 0.9rem; margin-bottom: 0.6rem;}
+.q-text {font-weight: 700; font-size: 1.1rem; margin-bottom: 0.3rem;}
+.q-why {color: var(--muted); font-size: 0.9rem; margin-bottom: 0.6rem;}
 .st-key-start_mock button, .st-key-end_mock button {padding: 0.5rem 1rem;}
-.st-key-end_mock button {background: #FFFFFF !important; color: #DB2777 !important;
-                         border: 1px solid #FBCFE8 !important; box-shadow: none !important;}
+.st-key-end_mock button {background: #FFFFFF !important; color: var(--coral) !important;
+                         border: 1px solid #FECDD3 !important; box-shadow: none !important;}
+
+/* ---------- Job tracker ---------- */
+.job-card {border-radius: 14px; padding: 0.9rem 1.2rem; margin-top: 0.8rem; border-left: 6px solid var(--indigo);}
+.job-top {display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap;}
+.job-title {font-weight: 700; font-size: 1.1rem;}
+.job-company {color: var(--muted);}
+.job-status {color: #FFFFFF; font-size: 0.78rem; font-weight: 700; padding: 0.2rem 0.7rem; border-radius: 999px;}
+.job-meta {color: var(--muted); font-size: 0.86rem; margin-top: 0.3rem;}
+.job-notes {color: #334155; font-size: 0.9rem; margin-top: 0.35rem;}
+.job-due {font-weight: 700;}
+
+/* ---------- Improve page ---------- */
+.line-before {background: #FFF1F2; border-left: 4px solid #FB7185; padding: 0.55rem 0.8rem; border-radius: 8px;
+  color: #881337; margin-bottom: 0.4rem; text-decoration: line-through; text-decoration-color: rgba(225, 29, 72, 0.35);}
+.line-after {padding: 0.55rem 0.8rem; border-radius: 8px; color: var(--ink); font-weight: 600; border-left: 4px solid var(--marker);
+  background: linear-gradient(100deg, #FEFCE8, #FEF9C3);}
+.line-label {font-size: 0.8rem; font-weight: 700; color: var(--muted); margin: 0.3rem 0 0.2rem;}
+.week-card {border-radius: 14px; padding: 1rem 1.2rem; margin-top: 0.8rem; border-top: 5px solid var(--ink);}
+.week-title {font-weight: 800; color: var(--indigo); font-size: 0.85rem;}
+.week-focus {font-weight: 700; font-size: 1.15rem; margin: 0.15rem 0 0.4rem;}
+.week-card ul {margin: 0.2rem 0 0.4rem 1.1rem; padding: 0;}
+.week-practice {background: var(--indigo-soft); border-radius: 8px; padding: 0.5rem 0.8rem; margin-top: 0.4rem; color: #3730A3;}
 
 /* ---------- History page ---------- */
-.history-card {background: #FFFFFF; border-radius: 14px; padding: 1rem 1.2rem 0.9rem;
-               box-shadow: 0 6px 18px rgba(15, 23, 42, 0.07); margin-top: 0.8rem;}
+.history-card {border-radius: 14px; padding: 1rem 1.2rem 0.9rem; margin-top: 0.8rem;}
 .history-top {display: flex; justify-content: space-between; align-items: center;}
-.history-title {font-weight: 700; color: #1E293B; font-size: 1.05rem;}
+.history-title {font-weight: 700; font-size: 1.05rem;}
 .history-date {color: #94A3B8; font-size: 0.8rem; margin-top: 0.15rem;}
-.history-score {font-size: 1.6rem; font-weight: 800;}
+.history-score {font-size: 1.7rem; font-weight: 800;}
 .bar {height: 8px; background: #E2E8F0; border-radius: 999px; margin-top: 0.7rem; overflow: hidden;}
 .bar-fill {height: 100%; border-radius: 999px;}
 .trend {display: flex; align-items: flex-end; gap: 10px; height: 170px; padding-top: 0.5rem;}
 .trend-col {flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%;}
-.trend-val {font-size: 0.75rem; font-weight: 700; color: #475569; margin-bottom: 4px;}
+.trend-val {font-size: 0.75rem; font-weight: 700; color: var(--muted); margin-bottom: 4px;}
 .trend-bar {width: 100%; max-width: 46px; border-radius: 8px 8px 0 0;}
-[class*="st-key-del_"] button, [class*="st-key-deljob_"] button {background: #FFFFFF !important; color: #DC2626 !important;
-                               border: 1px solid #FCA5A5 !important; box-shadow: none !important; width: auto !important;}
+[class*="st-key-del_"] button, [class*="st-key-deljob_"] button {background: #FFFFFF !important; color: var(--coral) !important;
+  border: 1px solid #FDA4AF !important; box-shadow: none !important; width: auto !important;}
 </style>
 """, unsafe_allow_html=True)
 
@@ -408,8 +449,8 @@ if not google_user and not email_user:
 
                     with sign_in_tab:
                         with st.form("sign_in_form"):
-                            login_id = st.text_input("EMAIL OR MOBILE", placeholder="you@example.com or 9876543210", key="signin_id")
-                            password = st.text_input("PASSWORD", type="password", placeholder="Your password", key="signin_pw")
+                            login_id = st.text_input("Email or mobile", placeholder="you@example.com or 9876543210", key="signin_id")
+                            password = st.text_input("Password", type="password", placeholder="Your password", key="signin_pw")
                             sign_in = st.form_submit_button("Sign In")
                         if sign_in:
                             name = check_user(clean_login_id(login_id), password)
@@ -423,10 +464,10 @@ if not google_user and not email_user:
 
                     with sign_up_tab:
                         with st.form("sign_up_form"):
-                            new_name = st.text_input("FULL NAME", placeholder="Your name", key="signup_name")
-                            new_id = st.text_input("EMAIL OR MOBILE", placeholder="you@example.com or 9876543210", key="signup_id")
-                            new_pass = st.text_input("PASSWORD", type="password", placeholder="At least 6 characters", key="signup_pw")
-                            confirm = st.text_input("CONFIRM PASSWORD", type="password", placeholder="Type it again", key="signup_confirm")
+                            new_name = st.text_input("Full name", placeholder="Your name", key="signup_name")
+                            new_id = st.text_input("Email or mobile", placeholder="you@example.com or 9876543210", key="signup_id")
+                            new_pass = st.text_input("Password", type="password", placeholder="At least 6 characters", key="signup_pw")
+                            confirm = st.text_input("Confirm password", type="password", placeholder="Type it again", key="signup_confirm")
                             sign_up = st.form_submit_button("Create Account")
                         if sign_up:
                             new_id = clean_login_id(new_id)
@@ -472,7 +513,6 @@ if "cookie_to_set" in st.session_state:
     set_login_cookie(st.session_state.pop("cookie_to_set"), SESSION_DAYS)
 user_key = detail  # email (Google) or email/mobile (own account): used to find this user's history
 
-# Top bar: menu on the left, user + log out on the right (always visible, no sidebar needed)
 PAGES = ["✨ Analyse", "🚀 Improve", "🎤 Interview prep", "✉️ Cover letter", "📋 Job tracker", "📊 My history"]
 if "nav" not in st.session_state:
     st.session_state.nav = PAGES[0]
@@ -485,15 +525,15 @@ for box_key in ("job_title", "job_text"):
     if box_key in st.session_state:
         st.session_state[box_key] = st.session_state[box_key]
 
-nav_col, user_col, logout_col = st.columns([6, 2, 1], vertical_alignment="center")
-with nav_col:
-    page = st.segmented_control("Menu", PAGES, key="nav", label_visibility="collapsed") or PAGES[0]
+# Top bar: your name and Log out on the right, then the menu on its own full-width row (fits small screens)
+_, user_col, logout_col = st.columns([4, 3, 2], vertical_alignment="center")
 with user_col:
     st.markdown(f'<div class="user-chip"><span class="avatar-sm">{html.escape(first_name[0].upper())}</span>'
                 f'<span><b>{html.escape(full_name)}</b><br><small>{"Demo account" if is_demo else html.escape(detail)}</small></span></div>',
                 unsafe_allow_html=True)
 with logout_col:
     st.button("Exit demo" if is_demo else "Log out", on_click=st.logout if google_user else email_logout, key="logout_btn")
+page = st.segmented_control("Menu", PAGES, key="nav", label_visibility="collapsed") or PAGES[0]
 
 st.markdown(f"""
 <div class="welcome">
@@ -1577,7 +1617,7 @@ with col1:
 
 with col2:
     st.subheader("📋 Job description")
-    job_title = st.text_input("JOB TITLE / COMPANY (OPTIONAL)", placeholder="e.g. Python Trainee – Nxtwave", key="job_title")
+    job_title = st.text_input("Job title and company (optional)", placeholder="e.g. Python Trainee – Nxtwave", key="job_title")
     job_text = st.text_area("Paste the job description", height=250, key="job_text")
 
 if page == "🎤 Interview prep":
