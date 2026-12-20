@@ -31,14 +31,44 @@ st.markdown("""
 }
 [data-testid="stToolbar"] {display: none;}
 header[data-testid="stHeader"] {background: transparent;}
-.stApp {background: var(--paper); color: var(--ink);}
+/* Background: soft colour clouds that drift slowly, with faint graph paper on top (like a modern landing page) */
+.stApp {color: var(--ink); background: #F4F5FF;}
+.stApp::before {
+  content: ""; position: fixed; inset: -12%; z-index: 0; pointer-events: none; filter: blur(40px);
+  background:
+    radial-gradient(38vw 38vw at 10% 12%, rgba(99, 102, 241, 0.45), transparent 62%),
+    radial-gradient(30vw 30vw at 88% 14%, rgba(236, 72, 153, 0.28), transparent 62%),
+    radial-gradient(42vw 42vw at 86% 92%, rgba(250, 204, 21, 0.40), transparent 62%),
+    radial-gradient(34vw 34vw at 8% 88%, rgba(20, 184, 166, 0.25), transparent 62%);
+  animation: drift 26s ease-in-out infinite alternate;
+}
+.stApp::after {
+  content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    linear-gradient(rgba(31, 27, 77, 0.055) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, rgba(31, 27, 77, 0.055) 1px, transparent 1px) 0 0 / 32px 32px;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 30%, #000 30%, transparent 85%);
+          mask-image: radial-gradient(ellipse at 50% 30%, #000 30%, transparent 85%);
+}
+@keyframes drift {from {transform: translate3d(0, 0, 0) scale(1);} to {transform: translate3d(-4%, 3%, 0) scale(1.1);}}
+[data-testid="stAppViewContainer"] {position: relative; z-index: 1; background: transparent;}
+.block-container {padding-top: 2.2rem !important;}
+
+/* Site header: logo, menu and account in one frosted-glass bar */
+.st-key-site_header {background: rgba(255, 255, 255, 0.72);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 20px; padding: 0.7rem 1.1rem 0.4rem; margin-bottom: 1.2rem;
+  box-shadow: 0 10px 30px rgba(31, 27, 77, 0.10);}
+.brand {font-family: 'Bricolage Grotesque', 'Figtree', sans-serif; font-weight: 800; font-size: 1.5rem; color: var(--ink);
+        letter-spacing: -0.02em; white-space: nowrap;}
+.brand span {background: linear-gradient(transparent 70%, var(--marker) 70%, var(--marker) 90%, transparent 90%);}
 .stApp, .stApp p, .stApp li, .stApp label, .stApp input, .stApp textarea, .stApp button, .stApp td {
   font-family: 'Figtree', system-ui, sans-serif;}
 .stApp h1, .stApp h2, .stApp h3, .stApp h4, .site-title, .welcome-title, .gauge-score, .history-score,
 .q-text, .week-focus, .job-title, .history-title, [data-testid="stMetricValue"] {
   font-family: 'Bricolage Grotesque', 'Figtree', sans-serif; letter-spacing: -0.015em; color: var(--ink);}
 *:focus-visible {outline: 3px solid var(--marker) !important; outline-offset: 2px;}
-@media (prefers-reduced-motion: reduce) {* {transition: none !important;}}
+@media (prefers-reduced-motion: reduce) {* {transition: none !important;} .stApp::before {animation: none;}}
 
 /* ---------- Ruled paper: the one bold surface (login panel + welcome banner) ---------- */
 .st-key-welcome_side, .welcome {
@@ -525,15 +555,18 @@ for box_key in ("job_title", "job_text"):
     if box_key in st.session_state:
         st.session_state[box_key] = st.session_state[box_key]
 
-# Top bar: your name and Log out on the right, then the menu on its own full-width row (fits small screens)
-_, user_col, logout_col = st.columns([4, 3, 2], vertical_alignment="center")
-with user_col:
-    st.markdown(f'<div class="user-chip"><span class="avatar-sm">{html.escape(first_name[0].upper())}</span>'
-                f'<span><b>{html.escape(full_name)}</b><br><small>{"Demo account" if is_demo else html.escape(detail)}</small></span></div>',
-                unsafe_allow_html=True)
-with logout_col:
-    st.button("Exit demo" if is_demo else "Log out", on_click=st.logout if google_user else email_logout, key="logout_btn")
-page = st.segmented_control("Menu", PAGES, key="nav", label_visibility="collapsed") or PAGES[0]
+# Site header: logo on the left, your name and Log out on the right, then the menu (fits small screens)
+with st.container(key="site_header"):
+    brand_col, user_col, logout_col = st.columns([4, 3, 2], vertical_alignment="center")
+    with brand_col:
+        st.markdown('<div class="brand">📄 <span>CVMatch AI</span></div>', unsafe_allow_html=True)
+    with user_col:
+        st.markdown(f'<div class="user-chip"><span class="avatar-sm">{html.escape(first_name[0].upper())}</span>'
+                    f'<span><b>{html.escape(full_name)}</b><br><small>{"Demo account" if is_demo else html.escape(detail)}</small></span></div>',
+                    unsafe_allow_html=True)
+    with logout_col:
+        st.button("Exit demo" if is_demo else "Log out", on_click=st.logout if google_user else email_logout, key="logout_btn")
+    page = st.segmented_control("Menu", PAGES, key="nav", label_visibility="collapsed") or PAGES[0]
 
 st.markdown(f"""
 <div class="welcome">
