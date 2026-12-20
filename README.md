@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/Durga-Naga-Devi/ai-resume-matcher/actions/workflows/tests.yml/badge.svg)](https://github.com/Durga-Naga-Devi/ai-resume-matcher/actions/workflows/tests.yml)
 
-**Live app:** https://cvmatch-ai.streamlit.app
+**Live app:** https://cvmatch-ai.streamlit.app (click **👀 Try the demo** to use it without signing up)
 
 CVMatch AI helps students and job seekers check how well their resume fits a job, improve it, prepare for the interview, write an honest cover letter and keep track of every application. Upload a resume (PDF), paste a job description, and the app does the rest.
 

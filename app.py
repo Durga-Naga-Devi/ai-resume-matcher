@@ -55,6 +55,10 @@ header[data-testid="stHeader"] {background: transparent;}
 .st-key-google_btn button {background: #FFFFFF !important; color: #1E293B !important;
                            border: 1px solid #CBD5E1 !important; box-shadow: none !important;}
 .divider {text-align: center; color: #94A3B8; font-size: 0.85rem; margin: 0.8rem 0;}
+.st-key-forget_resume button {background: #FFFFFF !important; color: #64748B !important; box-shadow: none !important;
+                              border: 1px solid #CBD5E1 !important; padding: 0.2rem 0.9rem !important; font-size: 0.85rem !important;}
+.st-key-demo_btn button {background: #EEF2FF !important; color: #4F46E5 !important; font-weight: 700 !important;
+                         border: 1px dashed #A5B4FC !important; box-shadow: none !important; margin-top: 0.6rem;}
 .small-note {text-align: center; color: #94A3B8; font-size: 0.85rem; margin-top: 1rem;}
 .small-note a {color: #4F46E5;}
 .st-key-cookie_js {display: none;}
@@ -165,6 +169,7 @@ if st.query_params.get("page") == "privacy":
 - Account details are stored in MongoDB Atlas.
 - Your match results (job title, score, skills and summary) are saved so you can see your history. You can delete any of them from the "My history" page.
 - Jobs you add to the Job tracker (company, role, status, dates, link and notes) are saved to your account. You can delete any of them.
+- If you try the demo, anything it saves is deleted automatically after 24 hours.
 - When you sign in with email or mobile, a small login cookie keeps you signed in for 30 days. Logging out removes it.
 - If you use "Find real interview experiences", the job title and company are sent to the Tavily search service.
 
@@ -287,6 +292,72 @@ document.cookie = "{SESSION_COOKIE}={token}; max-age={max_age}; path=/; SameSite
     + (location.protocol === "https:" ? "; Secure" : "");
 </script>""", unsafe_allow_javascript=True)
 
+# ---------- Demo mode: recruiters can try the app without making an account ----------
+DEMO_HOURS = 24
+DEMO_RESUME = """Asha Verma (demo candidate) - asha.demo@example.com
+B.Tech Computer Science, batch of 2027, CGPA 8.1
+Skills: Python, SQL, MySQL, Pandas, HTML, CSS, JavaScript, React.js, Git, GitHub
+Projects:
+- Student Result Analyzer: Python and Pandas tool that reads class marks from Excel, finds toppers and weak subjects, and draws charts for teachers.
+- Library Management System: web app with HTML, CSS, JavaScript and a MySQL database to issue and return books, with a login for librarians.
+- Weather Dashboard: React.js app that shows a 5-day forecast from a public weather API.
+Certifications: Python for Everybody (Coursera), SQL (Basic) certificate (HackerRank)
+Achievements: Finalist, college hackathon 2025"""
+DEMO_JOB_TITLE = "Python Developer (Fresher) – Demo Tech Pvt Ltd"
+DEMO_JOB = """Python Developer - Fresher (2027 batch), Demo Tech Pvt Ltd, Bengaluru
+You will build backend services and data tools for our product team.
+Responsibilities: write clean Python code, build REST APIs, work with SQL databases, write unit tests, use Git.
+Required: Python, SQL, REST APIs, Git, problem solving, good communication.
+Nice to have: Django or FastAPI, Docker, cloud basics (AWS or GCP), pytest."""
+
+def demo_fields(user_key):
+    """Anything a demo user saves gets an expiry date, and MongoDB deletes it after that."""
+    if str(user_key).startswith("demo-"):
+        return {"demo_expires_at": datetime.now(timezone.utc) + timedelta(hours=DEMO_HOURS)}
+    return {}
+
+@st.cache_resource
+def setup_demo_cleanup():
+    for name in ("analyses", "applications"):
+        try:
+            get_db()[name].create_index("demo_expires_at", expireAfterSeconds=0)  # only documents with this date expire
+        except PyMongoError:
+            pass
+    return True
+
+def start_demo():
+    """Sign in as a temporary demo user, with a sample resume, a sample job and a little sample data."""
+    demo_id = "demo-" + secrets.token_hex(4)
+    st.session_state.update({
+        "user_name": "Demo User", "user_id": demo_id, "demo": True, "nav": "✨ Analyse",
+        "saved_resume": {"name": "Sample resume (demo candidate)", "text": DEMO_RESUME},
+        "job_title": DEMO_JOB_TITLE, "job_text": DEMO_JOB,
+    })
+    now = datetime.now(timezone.utc)
+    today = (now + timedelta(hours=5, minutes=30)).date()
+    midnight = datetime(today.year, today.month, today.day)
+    expiry = demo_fields(demo_id)
+    try:
+        setup_demo_cleanup()
+        get_history().insert_many([
+            {"user": demo_id, "job_title": "Data Analyst Intern – Sample Analytics", "created_at": now - timedelta(days=6),
+             "score": 54, "summary": "Good Python and SQL basics, but no dashboard or statistics projects yet.",
+             "matched_skills": ["Python", "SQL", "Pandas"], "missing_skills": ["Power BI", "Statistics"], **expiry},
+            {"user": demo_id, "job_title": "Junior Web Developer – Sample Web Co", "created_at": now - timedelta(days=2),
+             "score": 71, "summary": "Strong match for front-end work thanks to the React and library projects.",
+             "matched_skills": ["JavaScript", "React.js", "MySQL"], "missing_skills": ["Node.js"], **expiry},
+        ])
+        get_db()["applications"].insert_many([
+            {"user": demo_id, "company": "Sample Web Co", "role": "Junior Web Developer", "status": "Interview",
+             "applied_on": midnight - timedelta(days=5), "deadline": None, "link": "", "notes": "Technical round next week",
+             "created_at": now, "updated_at": now, **expiry},
+            {"user": demo_id, "company": "Demo Tech Pvt Ltd", "role": "Python Developer (Fresher)", "status": "To apply",
+             "applied_on": None, "deadline": midnight + timedelta(days=2), "link": "", "notes": "",
+             "created_at": now, "updated_at": now, **expiry},
+        ])
+    except PyMongoError:
+        pass  # the demo still works, just without the sample history and jobs
+
 def email_logout():
     token = st.session_state.pop("session_token", None)
     if token:
@@ -297,14 +368,17 @@ def email_logout():
     st.session_state.pop("user_name", None)
     st.session_state.pop("user_id", None)
     st.session_state.clear_cookie = True
+    if st.session_state.pop("demo", False):
+        for key in ("saved_resume", "job_title", "job_text"):
+            st.session_state.pop(key, None)
 
 # =========================================================
 # 4. LOGIN PAGE (shown first)
 # =========================================================
 WELCOME_PANEL = """
 <div class="welcome-title">Welcome! 👋</div>
-<div class="welcome-text">Upload your resume, paste a job description,<br>and get an AI match score in seconds.</div>
-<div class="welcome-points">✔ Instant match score<br>✔ Missing skills<br>✔ Resume improvement tips</div>
+<div class="welcome-text">Your free AI job-search assistant. Upload your resume, paste a job description, and get ready to apply.</div>
+<div class="welcome-points">✔ Match score and missing skills<br>✔ Better resume lines and a learning plan<br>✔ Real interview questions and a mock interview<br>✔ Honest cover letters<br>✔ Job tracker with deadline reminders</div>
 """
 
 try:
@@ -369,9 +443,10 @@ if not google_user and not email_user:
                             else:
                                 st.error("An account with this email/mobile already exists.")
 
+                    st.markdown('<div class="divider">— or —</div>', unsafe_allow_html=True)
                     if google_ready:
-                        st.markdown('<div class="divider">— or —</div>', unsafe_allow_html=True)
                         st.button("Continue with Google", on_click=st.login, key="google_btn")
+                    st.button("👀 Try the demo – no sign-up needed", on_click=start_demo, key="demo_btn")
                     st.markdown('<div class="small-note">By signing in you agree to our '
                                 '<a href="?page=privacy" target="_self">Privacy Policy</a>.</div>',
                                 unsafe_allow_html=True)
@@ -392,6 +467,7 @@ else:
     detail = st.session_state.user_id
 
 first_name = full_name.split()[0]
+is_demo = st.session_state.get("demo", False) and not google_user
 if "cookie_to_set" in st.session_state:
     set_login_cookie(st.session_state.pop("cookie_to_set"), SESSION_DAYS)
 user_key = detail  # email (Google) or email/mobile (own account): used to find this user's history
@@ -414,10 +490,10 @@ with nav_col:
     page = st.segmented_control("Menu", PAGES, key="nav", label_visibility="collapsed") or PAGES[0]
 with user_col:
     st.markdown(f'<div class="user-chip"><span class="avatar-sm">{html.escape(first_name[0].upper())}</span>'
-                f'<span><b>{html.escape(full_name)}</b><br><small>{html.escape(detail)}</small></span></div>',
+                f'<span><b>{html.escape(full_name)}</b><br><small>{"Demo account" if is_demo else html.escape(detail)}</small></span></div>',
                 unsafe_allow_html=True)
 with logout_col:
-    st.button("Log out", on_click=st.logout if google_user else email_logout, key="logout_btn")
+    st.button("Exit demo" if is_demo else "Log out", on_click=st.logout if google_user else email_logout, key="logout_btn")
 
 st.markdown(f"""
 <div class="welcome">
@@ -425,6 +501,9 @@ st.markdown(f"""
 <p>Upload your resume and paste a job description to see how well you match.</p>
 </div>
 """, unsafe_allow_html=True)
+if is_demo:
+    st.info("👀 **You're trying the demo** with a sample resume and job, already filled in below. Click **✨ Analyse match**, "
+            "then explore the other pages. Upload your own resume any time to try it for real. Demo data is deleted after 24 hours.")
 
 # =========================================================
 # 6. AI REPORT (Gemini returns JSON, we show it as cards)
@@ -573,6 +652,7 @@ def save_analysis(user_key, job_title, report):
         "summary": report.get("summary", ""),
         "matched_skills": report.get("matched_skills", []),
         "missing_skills": report.get("missing_skills", []),
+        **demo_fields(user_key),
     })
 
 def load_history(user_key):
@@ -668,6 +748,7 @@ def add_application(user_key, company, role, status="To apply", applied_on=None,
         "user": user_key, "company": company.strip(), "role": role.strip(), "status": status,
         "applied_on": as_datetime(applied_on), "deadline": as_datetime(deadline),
         "link": link.strip(), "notes": notes.strip(), "created_at": now, "updated_at": now,
+        **demo_fields(user_key),
     })
 
 def add_to_tracker_from_analysis(user_key, job_title):
@@ -1487,7 +1568,7 @@ with col1:
         saved = st.session_state.get("saved_resume")
         resume_text = saved["text"] if saved else ""
         if saved:
-            st.caption(f"📎 Using your resume from before: {saved['name']}. Upload a file to change it.")
+            st.caption(f"📎 Using: {saved['name']}. Upload a PDF to change it.")
             if st.button("✖ Remove this resume", key="forget_resume"):
                 st.session_state.pop("saved_resume", None)
                 st.rerun()

@@ -229,3 +229,30 @@ def test_mock_interview_starts(database):
     at.text_area(key="job_text").input(JOB).run()  # the page's buttons appear once there is a job description
     at.button(key="start_mock").click().run()
     assert at.session_state["chat"][0]["text"] == "Tell me about CVMatch AI."
+
+
+# ---------------- Demo mode ----------------
+
+def test_demo_needs_no_account_and_cleans_up(database):
+    at = open_app(logged_in=False, resume=None)
+    click(at, "👀 Try the demo – no sign-up needed")
+    assert "Welcome, Demo" in page_text(at)
+    assert at.text_area(key="job_text").value  # a sample job is already filled in
+    demo_id = at.session_state["user_id"]
+    assert demo_id.startswith("demo-")
+
+    click(at, "✨ Analyse match")  # works straight away with the sample resume
+    assert "72" in page_text(at)
+    saved = list(database["analyses"].find({"user": demo_id}))
+    assert len(saved) == 3 and all("demo_expires_at" in item for item in saved)  # 2 samples + 1 new, all expire
+    assert database["applications"].count_documents({"user": demo_id, "demo_expires_at": {"$exists": True}}) == 2
+
+    click(at, "Exit demo")
+    assert "Sign In" in [b.label for b in at.button]
+
+
+def test_real_accounts_never_expire(database):
+    at = open_app("✨ Analyse")
+    at.text_area(key="job_text").input(JOB)
+    click(at, "✨ Analyse match")
+    assert "demo_expires_at" not in database["analyses"].find_one({"user": "durga@test.com"})
