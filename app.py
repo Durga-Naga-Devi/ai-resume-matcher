@@ -1,4 +1,6 @@
 import re
+import base64
+import io
 import json
 import html
 import hashlib
@@ -11,7 +13,7 @@ from pypdf import PdfReader
 from google import genai
 from google.genai import errors
 import requests
-from pymongo import MongoClient
+from pymongo import MongoClient, ReturnDocument
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
 st.set_page_config(page_title="CVMatch AI", page_icon="📄", layout="wide")
@@ -142,6 +144,21 @@ header[data-testid="stHeader"] {background: transparent;}
                      color: var(--marker); background: var(--ink); flex-shrink: 0;}
 .avatar {width: 60px; height: 60px; font-size: 1.6rem; margin-bottom: 0.6rem;}
 .avatar-sm {width: 38px; height: 38px; box-shadow: 0 0 0 3px var(--marker-soft);}
+.avatar-img {object-fit: cover; background: #FFFFFF;}
+.avatar-pick {width: 64px; height: 64px; border-radius: 50%; display: block; margin: 0.2rem auto 0.35rem; background: var(--indigo-soft);
+              box-shadow: 0 0 0 3px #FFFFFF, 0 4px 12px rgba(31, 27, 77, 0.12);}
+[class*="st-key-pick_"] button {width: 100% !important; padding: 0.15rem 0.4rem !important; font-size: 0.8rem !important; background: #FFFFFF !important;
+                                color: var(--indigo) !important; border: 1px solid #C7D2FE !important; box-shadow: none !important;}
+.st-key-more_avatars button, .st-key-reset_avatar button {background: #FFFFFF !important; color: var(--indigo) !important;
+                                border: 1px solid #C7D2FE !important; box-shadow: none !important;}
+.avatar-emoji {background: var(--marker-soft) !important; color: var(--ink) !important; font-weight: 400;}
+.avatar-sm.avatar-emoji {font-size: 1.25rem;}
+.avatar.avatar-emoji {font-size: 2rem;}
+.profile-head {display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 0.4rem;}
+.profile-head .avatar {width: 76px; height: 76px; font-size: 2rem; margin-bottom: 0.5rem; box-shadow: 0 0 0 4px var(--marker-soft);}
+.profile-head small {color: var(--muted);}
+[data-testid="stPopover"] button {background: #FFFFFF; color: var(--indigo); border: 1px solid #C7D2FE; border-radius: 12px;
+                                  font-weight: 700; white-space: nowrap;}
 .user-chip {display: flex; align-items: center; gap: 0.6rem; justify-content: flex-end; font-size: 0.9rem; line-height: 1.25;}
 .user-chip small {color: var(--muted);}
 
@@ -240,7 +257,10 @@ if st.query_params.get("page") == "privacy":
 - Account details are stored in MongoDB Atlas.
 - Your match results (job title, score, skills and summary) are saved so you can see your history. You can delete any of them from the "My history" page.
 - Jobs you add to the Job tracker (company, role, status, dates, link and notes) are saved to your account. You can delete any of them.
+- If you add a profile picture or avatar, it is saved to your account. You can remove it any time from the Profile menu.
+- Cartoon avatars are drawn by DiceBear (dicebear.com), so your browser loads them from there.
 - If you try the demo, anything it saves is deleted automatically after 24 hours.
+- To share the free AI allowance fairly, the app counts how many AI actions demo visitors use each day. This is only a number, with nothing about who you are.
 - When you sign in with email or mobile, a small login cookie keeps you signed in for 30 days. Logging out removes it.
 - If you use "Find real interview experiences", the job title and company are sent to the Tavily search service.
 
@@ -365,6 +385,8 @@ document.cookie = "{SESSION_COOKIE}={token}; max-age={max_age}; path=/; SameSite
 
 # ---------- Demo mode: recruiters can try the app without making an account ----------
 DEMO_HOURS = 24
+DEMO_AI_LIMIT = 25        # AI actions per demo visit
+DEMO_DAILY_LIMIT = 200    # AI actions per day for all demo visitors together (the free Gemini key allows about 500)
 DEMO_RESUME = """Asha Verma (demo candidate) - asha.demo@example.com
 B.Tech Computer Science, batch of 2027, CGPA 8.1
 Skills: Python, SQL, MySQL, Pandas, HTML, CSS, JavaScript, React.js, Git, GitHub
@@ -438,6 +460,7 @@ def email_logout():
             pass
     st.session_state.pop("user_name", None)
     st.session_state.pop("user_id", None)
+    st.session_state.pop("profile_for", None)
     st.session_state.clear_cookie = True
     if st.session_state.pop("demo", False):
         for key in ("saved_resume", "job_title", "job_text"):
@@ -555,17 +578,162 @@ for box_key in ("job_title", "job_text"):
     if box_key in st.session_state:
         st.session_state[box_key] = st.session_state[box_key]
 
-# Site header: logo on the left, your name and Log out on the right, then the menu (fits small screens)
+# ---------- Profile picture ----------
+AVATARS = ["👩‍💻", "🧑‍💻", "👨‍💻", "🦊", "🐼", "🐯", "🦉", "🌸", "🚀", "⭐", "🎯", "🌈"]  # older emoji avatars still show
+# Cartoon and anime-style avatars drawn by DiceBear (free for non-commercial use; credits in the Profile menu and README)
+DICEBEAR = "https://api.dicebear.com/9.x"
+AVATAR_STYLES = {"Anime": ["adventurer", "lorelei"], "Cartoon": ["avataaars", "big-smile"]}
+ALLOWED_STYLES = {style for styles in AVATAR_STYLES.values() for style in styles}
+AVATAR_SEEDS = ["Asha", "Ravi", "Meera", "Kiran", "Priya", "Arjun", "Sana", "Vikram", "Diya", "Rohan", "Isha", "Kabir",
+                "Neha", "Aditya", "Riya", "Farhan", "Lakshmi", "Dev", "Anjali", "Sameer", "Pooja", "Nikhil", "Zara", "Tarun",
+                "Kavya", "Rahul", "Ananya", "Varun", "Nisha", "Karthik", "Tanvi", "Imran"]
+AVATARS_PER_PAGE = 8
+MAX_PHOTO_MB = 5
+
+def get_profiles():
+    return get_db()["profiles"]
+
+def load_profile(user_key, is_demo):
+    """The user's chosen avatar or photo (kept for this visit after the first load)."""
+    if st.session_state.get("profile_for") != user_key:
+        profile = {}
+        if not is_demo:
+            try:
+                profile = get_profiles().find_one({"_id": user_key}) or {}
+            except PyMongoError:
+                profile = {}
+        st.session_state.profile = profile
+        st.session_state.profile_for = user_key
+    return st.session_state.profile
+
+def save_profile(user_key, is_demo, changes):
+    st.session_state.profile = {**st.session_state.get("profile", {}), **changes}
+    if is_demo:
+        return True  # demo pictures only last for this visit
+    try:
+        get_profiles().update_one({"_id": user_key},
+                                  {"$set": {**changes, "updated_at": datetime.now(timezone.utc)}}, upsert=True)
+        return True
+    except PyMongoError:
+        return False
+
+def photo_as_data_url(data):
+    """Check the file really is a PNG, JPG or WEBP picture and turn it into text the page can show."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        mime = "image/png"
+    elif data.startswith(b"\xff\xd8\xff"):
+        mime = "image/jpeg"
+    elif data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        mime = "image/webp"
+    else:
+        return None
+    return f"data:{mime};base64,{base64.b64encode(data).decode()}"
+
+def shrink_photo(data):
+    """Crop the photo to a small 160 x 160 square, so pages stay fast. Returns JPEG bytes, or None if that isn't possible."""
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(io.BytesIO(data)) as picture:
+            picture = ImageOps.fit(ImageOps.exif_transpose(picture).convert("RGB"), (160, 160))
+            small = io.BytesIO()
+            picture.save(small, "JPEG", quality=85)
+            return small.getvalue()
+    except Exception:
+        return None
+
+def cartoon_url(style, seed):
+    return f"{DICEBEAR}/{style}/svg?seed={seed}&backgroundColor=c7d2fe,fef08a,fbcfe8,bbf7d0,bfdbfe"
+
+def valid_cartoon(avatar):
+    return (isinstance(avatar, dict) and avatar.get("style") in ALLOWED_STYLES
+            and re.fullmatch(r"[A-Za-z0-9-]{1,40}", str(avatar.get("seed", ""))) is not None)
+
+def avatar_html(profile, size_class, first_name, google_picture=None):
+    """Photo first, then the cartoon avatar, then an older emoji, then the Google photo, then the first letter of the name."""
+    if (profile.get("photo") or "").startswith("data:image/"):
+        return f'<img class="{size_class} avatar-img" src="{profile["photo"]}" alt="Profile picture">'
+    if valid_cartoon(profile.get("avatar")):
+        url = cartoon_url(profile["avatar"]["style"], profile["avatar"]["seed"])
+        return f'<img class="{size_class} avatar-img" src="{url}" alt="Profile avatar">'
+    if profile.get("emoji") in AVATARS:
+        return f'<span class="{size_class} avatar-emoji">{profile["emoji"]}</span>'
+    if google_picture and str(google_picture).startswith("https://"):
+        return f'<img class="{size_class} avatar-img" src="{html.escape(google_picture, quote=True)}" alt="Profile picture">'
+    return f'<span class="{size_class}">{html.escape(first_name[0].upper())}</span>'
+
+def profile_menu(profile, google_picture):
+    """The Profile button: change your picture, and log out."""
+    st.markdown(f'<div class="profile-head">{avatar_html(profile, "avatar", first_name, google_picture)}'
+                f'<b>{html.escape(full_name)}</b><small>{"Demo account" if is_demo else html.escape(detail)}</small></div>',
+                unsafe_allow_html=True)
+    st.markdown("**Choose an avatar**")
+    style_name = st.segmented_control("Avatar style", list(AVATAR_STYLES), default="Anime", key="avatar_style",
+                                      label_visibility="collapsed") or "Anime"
+    styles = AVATAR_STYLES[style_name]
+    page_no = st.session_state.get("avatar_page", 0)
+    start = (page_no * AVATARS_PER_PAGE) % len(AVATAR_SEEDS)
+    seeds = (AVATAR_SEEDS * 2)[start:start + AVATARS_PER_PAGE]
+    for row in range(0, AVATARS_PER_PAGE, 4):
+        for column, number in zip(st.columns(4), range(row, row + 4)):
+            with column:
+                style, seed = styles[number % len(styles)], seeds[number]
+                st.markdown(f'<img class="avatar-pick" src="{cartoon_url(style, seed)}" alt="{style} avatar">',
+                            unsafe_allow_html=True)
+                if st.button("Pick", key=f"pick_{number}"):
+                    if save_profile(user_key, is_demo, {"avatar": {"style": style, "seed": seed}, "photo": None, "emoji": None}):
+                        st.rerun()
+                    st.error("Couldn't save right now.")
+    if st.button("🔄 Show other avatars", key="more_avatars"):
+        st.session_state.avatar_page = page_no + 1
+        st.rerun()
+    st.caption("Avatars by DiceBear: Adventurer and Lorelei by Lisa Wischofsky, Avataaars by Pablo Stanley, "
+               "Big Smile by Ashley Seo (CC BY 4.0 / CC0).")
+    photo = st.file_uploader("Or upload your photo (JPG, PNG or WEBP)", type=["png", "jpg", "jpeg", "webp"],
+                             key="avatar_photo", max_upload_size=MAX_PHOTO_MB)
+    if st.button("💾 Save photo", key="save_avatar"):
+        changes, problem = None, None
+        if photo:
+            data = photo.getvalue()
+            if not photo_as_data_url(data):  # checks it really is a picture, not just named like one
+                problem = "That file isn't a JPG, PNG or WEBP picture. Please choose a photo."
+            else:
+                small = shrink_photo(data)
+                if small:
+                    changes = {"photo": photo_as_data_url(small), "emoji": None, "avatar": None}
+                elif len(data) <= 300 * 1024:  # if shrinking isn't available, small photos still work
+                    changes = {"photo": photo_as_data_url(data), "emoji": None, "avatar": None}
+                else:
+                    problem = "Couldn't shrink that photo. Please choose a smaller one (under 300 KB)."
+        else:
+            problem = "Choose a photo to upload first, or click Pick under an avatar above."
+        if problem:
+            st.error(problem)
+        elif save_profile(user_key, is_demo, changes):
+            st.rerun()
+        else:
+            st.error("Couldn't save your picture right now. Please try again in a minute.")
+    if profile.get("photo") or profile.get("emoji") or profile.get("avatar"):
+        if st.button("↺ Use my initial instead", key="reset_avatar"):
+            save_profile(user_key, is_demo, {"photo": None, "emoji": None, "avatar": None})
+            st.rerun()
+    st.divider()
+    st.button("Exit demo" if is_demo else "Log out", on_click=st.logout if google_user else email_logout, key="logout_btn")
+
+google_picture = st.user.get("picture") if google_user else None
+profile = load_profile(user_key, is_demo)
+
+# Site header: logo on the left, your picture and name, the Profile menu, then the page menu (fits small screens)
 with st.container(key="site_header"):
-    brand_col, user_col, logout_col = st.columns([4, 3, 2], vertical_alignment="center")
+    brand_col, user_col, profile_col = st.columns([4, 3, 2], vertical_alignment="center")
     with brand_col:
         st.markdown('<div class="brand">📄 <span>CVMatch AI</span></div>', unsafe_allow_html=True)
     with user_col:
-        st.markdown(f'<div class="user-chip"><span class="avatar-sm">{html.escape(first_name[0].upper())}</span>'
+        st.markdown(f'<div class="user-chip">{avatar_html(profile, "avatar-sm", first_name, google_picture)}'
                     f'<span><b>{html.escape(full_name)}</b><br><small>{"Demo account" if is_demo else html.escape(detail)}</small></span></div>',
                     unsafe_allow_html=True)
-    with logout_col:
-        st.button("Exit demo" if is_demo else "Log out", on_click=st.logout if google_user else email_logout, key="logout_btn")
+    with profile_col:
+        with st.popover("👤 Profile", use_container_width=True):
+            profile_menu(profile, google_picture)
     page = st.segmented_control("Menu", PAGES, key="nav", label_visibility="collapsed") or PAGES[0]
 
 st.markdown(f"""
@@ -575,8 +743,10 @@ st.markdown(f"""
 </div>
 """, unsafe_allow_html=True)
 if is_demo:
+    left = max(DEMO_AI_LIMIT - st.session_state.get("demo_ai_used", 0), 0)
     st.info("👀 **You're trying the demo** with a sample resume and job, already filled in below. Click **✨ Analyse match**, "
-            "then explore the other pages. Upload your own resume any time to try it for real. Demo data is deleted after 24 hours.")
+            "then explore the other pages. Upload your own resume any time to try it for real. Demo data is deleted after 24 hours. "
+            f"**AI actions left in this demo: {left} of {DEMO_AI_LIMIT}.**")
 
 # =========================================================
 # 6. AI REPORT (Gemini returns JSON, we show it as cards)
@@ -586,8 +756,33 @@ if is_demo:
 #   Gemini 3.8 Flash: only 5 a minute and 20 a day, so it is kept as the last backup
 AI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash"]
 
+# ---------- Demo limit: demo visitors share your free AI allowance, so they get a fixed number of AI actions ----------
+
+def demo_allows_ai():
+    """True if this AI action may run. Real accounts are never limited."""
+    if not st.session_state.get("demo"):
+        return True
+    used = st.session_state.get("demo_ai_used", 0)
+    if used >= DEMO_AI_LIMIT:
+        return False
+    today = (datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)).strftime("%Y-%m-%d")
+    try:
+        counter = get_db()["usage"].find_one_and_update({"_id": f"demo-{today}"}, {"$inc": {"count": 1}},
+                                                        upsert=True, return_document=ReturnDocument.AFTER)
+        if counter["count"] > DEMO_DAILY_LIMIT:
+            return False
+    except PyMongoError:
+        pass  # if the counter can't be reached, the per-visit limit still applies
+    st.session_state.demo_ai_used = used + 1
+    return True
+
+DEMO_LIMIT_MESSAGE = ("You've used all the AI actions in this demo. Create a free account (Sign Up on the login page) "
+                      "to keep using CVMatch AI with your own resume.")
+
 def explain_ai_error(error):
     """Turn a technical Gemini error into a message users understand."""
+    if error == "DEMO_LIMIT":
+        return DEMO_LIMIT_MESSAGE
     text = (error or "").upper()
     if "429" in text or "RESOURCE_EXHAUSTED" in text:
         return "Google's free AI limit has been reached. Wait a minute and try again. If it keeps happening, today's limit is used up and resets tomorrow."
@@ -602,6 +797,9 @@ def explain_ai_error(error):
 def show_ai_error(message):
     """Show a clear error, with the technical reason underneath for fixing problems."""
     reason = st.session_state.get("last_ai_error", "")
+    if reason == "DEMO_LIMIT":
+        st.error(DEMO_LIMIT_MESSAGE)
+        return
     st.error(f"{message} {explain_ai_error(reason)}")
     if reason:
         with st.expander("Technical details (send a screenshot of this if it keeps failing)"):
@@ -610,6 +808,9 @@ def show_ai_error(message):
 def ask_ai(contents, system=None, json_mode=False, temperature=None):
     """Send a prompt (or a whole chat) to Gemini, trying the backup models if one fails.
     Returns the text, or None (the reason is kept in st.session_state.last_ai_error)."""
+    if not demo_allows_ai():
+        st.session_state.last_ai_error = "DEMO_LIMIT"
+        return None
     client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"], http_options={"timeout": 45_000})
     config = {}
     if system:
@@ -1019,6 +1220,8 @@ def tavily_search(query, only_interview_sites=True):
 
 def explain_search_error(error):
     """Turn a technical error into a message users understand."""
+    if error == "DEMO_LIMIT":
+        return DEMO_LIMIT_MESSAGE
     if error == "NO_KEY":
         return "Web search isn't set up yet. Add TAVILY_API_KEY to the app's secrets."
     if error.startswith("401"):
@@ -1035,6 +1238,8 @@ def explain_search_error(error):
 
 def search_interview_pages(role_company):
     """Step 1: find pages where candidates shared interview experiences. Returns (pages, None) or (None, error)."""
+    if not demo_allows_ai():
+        return None, "DEMO_LIMIT"
     query = f"{role_company} interview experience questions rounds"
     try:
         pages = tavily_search(query)
@@ -1179,6 +1384,9 @@ def chat_contents():
 def stream_ai(contents, system):
     """Like ask_ai, but hands over the reply piece by piece while the AI is still writing it,
     so the user starts reading straight away. Tries the backup models if one fails."""
+    if not demo_allows_ai():
+        yield f"⚠️ {DEMO_LIMIT_MESSAGE}"
+        return
     client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"], http_options={"timeout": 45_000})
     for model_name in AI_MODELS:
         started = False
@@ -1294,6 +1502,8 @@ def show_interview_page(resume_text, job_text, job_title):
             st.session_state.company_insights = insights
             if error == "AI":
                 show_ai_error("Found pages, but couldn't read them.")
+            elif error == "DEMO_LIMIT":
+                st.error(DEMO_LIMIT_MESSAGE)
             elif error:
                 st.error(explain_search_error(error))
                 with st.expander("Technical details (send a screenshot of this if it keeps failing)"):

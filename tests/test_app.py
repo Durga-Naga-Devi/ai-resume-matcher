@@ -256,3 +256,84 @@ def test_real_accounts_never_expire(database):
     at.text_area(key="job_text").input(JOB)
     click(at, "✨ Analyse match")
     assert "demo_expires_at" not in database["analyses"].find_one({"user": "durga@test.com"})
+
+
+# ---------------- Profile picture ----------------
+
+def test_pick_a_cartoon_avatar_and_log_out_from_profile_menu(database):
+    at = open_app("✨ Analyse")
+    at.button(key="pick_0").click().run()
+    saved = database["profiles"].find_one({"_id": "durga@test.com"})
+    assert saved["avatar"] == {"style": "adventurer", "seed": "Asha"}
+    assert '<img class="avatar-sm avatar-img" src="https://api.dicebear.com/9.x/adventurer/svg?seed=Asha' in page_text(at)
+
+    at.button(key="reset_avatar").click().run()
+    assert database["profiles"].find_one({"_id": "durga@test.com"})["avatar"] is None
+
+    click(at, "Log out")
+    assert "Sign In" in [b.label for b in at.button]
+
+
+def test_a_tampered_avatar_is_never_shown(database):
+    database["profiles"].insert_one({"_id": "durga@test.com",
+                                     "avatar": {"style": "adventurer", "seed": '"><script>alert(1)</script>'}})
+    at = open_app("✨ Analyse")
+    header = next(m.value for m in at.markdown if 'class="user-chip"' in m.value)
+    assert "<script>" not in header and "dicebear" not in header  # the bad avatar is ignored
+    assert '<span class="avatar-sm">D</span>' in header  # and the first letter of the name is shown instead
+
+
+def test_only_real_pictures_are_accepted_as_photos():
+    source = Path(APP).read_text(encoding="utf-8")
+    start = source.index("def photo_as_data_url(data):")
+    end = source.index("def avatar_html(", start)
+    namespace = {"base64": __import__("base64")}
+    exec(source[start:end], namespace)
+    check = namespace["photo_as_data_url"]
+    assert check(b"\x89PNG\r\n\x1a\n" + b"rest of image").startswith("data:image/png;base64,")
+    assert check(b"\xff\xd8\xff\xe0" + b"jpeg").startswith("data:image/jpeg;base64,")
+    assert check(b"<svg onload='alert(1)'></svg>") is None  # an SVG could hide a script, so it is refused
+    assert check(b"%PDF-1.7") is None
+
+
+def test_big_photos_are_shrunk_to_a_small_square():
+    from io import BytesIO
+    from PIL import Image
+    source = Path(APP).read_text(encoding="utf-8")
+    start = source.index("def shrink_photo(data):")
+    end = source.index("def avatar_html(", start)
+    namespace = {"io": __import__("io")}
+    exec(source[start:end], namespace)
+    big = BytesIO()
+    Image.new("RGB", (3000, 2000), (79, 70, 229)).save(big, "PNG")
+    small = namespace["shrink_photo"](big.getvalue())
+    assert Image.open(BytesIO(small)).size == (160, 160) and len(small) < 30_000
+    assert namespace["shrink_photo"](b"not a picture") is None
+
+
+def test_demo_has_a_limited_number_of_ai_actions(database):
+    at = open_app(logged_in=False, resume=None)
+    click(at, "👀 Try the demo – no sign-up needed")
+    at.session_state["demo_ai_used"] = 25  # pretend this visitor already used them all
+    at.run()
+    click(at, "✨ Analyse match")
+    assert any("used all the AI actions in this demo" in e.value for e in at.error)
+    assert any("left in this demo: 0 of 25" in i.value for i in at.info)
+
+
+def test_demo_daily_limit_protects_the_free_ai_allowance(database):
+    from datetime import datetime, timedelta, timezone
+    today = (datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)).strftime("%Y-%m-%d")
+    database["usage"].insert_one({"_id": f"demo-{today}", "count": 200})  # all demo visitors together used today's share
+    at = open_app(logged_in=False, resume=None)
+    click(at, "👀 Try the demo – no sign-up needed")
+    click(at, "✨ Analyse match")
+    assert any("used all the AI actions in this demo" in e.value for e in at.error)
+
+
+def test_real_accounts_are_never_limited(database):
+    at = open_app("✨ Analyse")
+    at.session_state["demo_ai_used"] = 999
+    at.text_area(key="job_text").input(JOB)
+    click(at, "✨ Analyse match")
+    assert "72" in page_text(at)

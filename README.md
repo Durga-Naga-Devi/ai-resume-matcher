@@ -17,6 +17,8 @@ CVMatch AI helps students and job seekers check how well their resume fits a job
 | ✉️ **Cover letter** | Writes a cover letter using only facts from the resume, in a chosen tone and length. It can be edited in the app and downloaded for Word, with a short application email. |
 | 📋 **Job tracker** | Saves every job being applied to (company, role, status, dates, link, notes), with reminders before closing dates and one-click adding from a match report. |
 | 🔐 **Accounts** | Google sign-in, or email/mobile accounts with hashed passwords. Users stay signed in for 30 days. |
+| 👤 **Profile** | Pick an anime or cartoon avatar, or upload a photo (checked to be a real picture and shrunk to 160 × 160). Google users get their Google photo automatically. |
+| 👀 **Demo mode** | Anyone can try the app without an account, with a sample resume and job. Demo data deletes itself after 24 hours. Each demo visit gets 25 AI actions (and all demo visitors share a daily cap), so the free AI allowance is never used up. |
 
 ## Tech stack
 
@@ -41,7 +43,7 @@ flowchart LR
 
 ## Automated tests
 
-`tests/test_app.py` runs the real app with a fake database (mongomock) and a fake AI, so it needs no keys or internet. It checks sign-up and sign-in, wrong passwords, the match report and history, friendly AI error messages, HTML escaping, the job tracker (including that users only see their own jobs), the cover letter, the Improve page and the mock interview.
+`tests/test_app.py` runs the real app with a fake database (mongomock) and a fake AI, so it needs no keys or internet. It checks sign-up and sign-in, wrong passwords, the match report and history, friendly AI error messages, HTML escaping, the job tracker (including that users only see their own jobs), the cover letter, the Improve page, the mock interview, demo mode (that its data expires and its AI actions are limited, while real accounts never are), cartoon avatars (including that a tampered avatar is never shown), and that only real pictures are accepted as photos.
 
 GitHub Actions runs the tests on every push (`.github/workflows/tests.yml`). To run them on your computer:
 
@@ -56,6 +58,7 @@ python -m pytest
 - Login sessions are random tokens. The database keeps only a SHA-256 fingerprint of each one, and old sessions expire automatically.
 - API keys and database passwords live in Streamlit secrets and are never in the code.
 - Resume and job description text is not stored. Only the match results are saved, and users can delete them.
+- Uploaded profile photos must be real JPG, PNG or WEBP images (checked by their content, not their name), so a disguised file can't run code.
 - User-supplied and AI-generated text is escaped before it is shown, to prevent HTML injection.
 
 ## Run it locally
@@ -81,6 +84,10 @@ python -m pytest
    ```
    python -m streamlit run app.py
    ```
+
+## Credits
+
+Cartoon and anime avatars by [DiceBear](https://www.dicebear.com): Adventurer by Lisa Wischofsky (CC BY 4.0), Lorelei by Lisa Wischofsky (CC0 1.0), Avataaars by Pablo Stanley (free for personal and commercial use) and Big Smile by Ashley Seo (CC BY 4.0).
 
 ## Author
 
